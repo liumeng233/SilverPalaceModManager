@@ -1,0 +1,448 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="在线获取 Mod - 白银之城 Mod 管理器" Width="1180" Height="760" MinWidth="1000" MinHeight="660"
+        Background="#0D111B" WindowStartupLocation="CenterOwner"
+        FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI" Foreground="#F3F5FA"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+  <Window.Resources>
+    <SolidColorBrush x:Key="Accent" Color="#E8B44C"/>
+    <SolidColorBrush x:Key="CardBg" Color="#111826"/>
+    <SolidColorBrush x:Key="CardBorder" Color="#243047"/>
+    <SolidColorBrush x:Key="Muted" Color="#8C99B0"/>
+
+    <Style x:Key="SecondaryBtn" TargetType="Button">
+      <Setter Property="Background" Value="#182133"/>
+      <Setter Property="Foreground" Value="#E6EBF5"/>
+      <Setter Property="BorderBrush" Value="#2C3A52"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#202D44"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#121A29"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.42"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="AccentBtn" TargetType="Button">
+      <Setter Property="Background" Value="#E8B44C"/>
+      <Setter Property="Foreground" Value="#1A1305"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="18,8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#F3C55F"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#D3A13A"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="WinBtn" TargetType="Button">
+      <Setter Property="Width" Value="38"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#B8C3D8"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="6">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#262F42"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="SourceTab" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#9BA8BE"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Margin" Value="3,0"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="bd" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="9" Padding="16,7">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#E8B44C"/>
+                <Setter Property="Foreground" Value="#1A1305"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="BorderBrush" Value="#3C4B67"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="InputBox" TargetType="TextBox">
+      <Setter Property="Background" Value="#0D1420"/>
+      <Setter Property="Foreground" Value="#E6EBF5"/>
+      <Setter Property="BorderBrush" Value="#2A354A"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CaretBrush" Value="#E8B44C"/>
+      <Setter Property="SelectionBrush" Value="#66E8B44C"/>
+      <Setter Property="Padding" Value="9,6"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+
+    <Style x:Key="ResultItem" TargetType="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="bd" Margin="8,5" CornerRadius="12" Background="#0F1624" BorderBrush="#1E293B" BorderThickness="1" Padding="10">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#141E30"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#192338"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="#E8B44C"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#E6EBF5"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="6" Margin="1">
+              <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsHighlighted" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#243149"/>
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#2B3B58"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Foreground" Value="#E6EBF5"/>
+      <Setter Property="Background" Value="#0D1420"/>
+      <Setter Property="BorderBrush" Value="#2A354A"/>
+      <Setter Property="FontSize" Value="12.5"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Padding" Value="10,2,8,2"/>
+      <Setter Property="MaxDropDownHeight" Value="260"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ComboBox">
+            <Grid>
+              <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                            IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                <ToggleButton.Template>
+                  <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="bd" Background="#0D1420" BorderBrush="#2A354A" BorderThickness="1" CornerRadius="8">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="28"/>
+                        </Grid.ColumnDefinitions>
+                        <Path Grid.Column="1" Data="M 0 0 L 4 4 L 8 0" Stroke="#9BA8BE" StrokeThickness="1.4"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                      </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="bd" Property="BorderBrush" Value="#3C4B67"/>
+                      </Trigger>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter TargetName="bd" Property="BorderBrush" Value="#E8B44C"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </ToggleButton.Template>
+              </ToggleButton>
+              <ContentPresenter Margin="{TemplateBinding Padding}"
+                                Content="{TemplateBinding SelectionBoxItem}"
+                                ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"
+                                VerticalAlignment="Center" HorizontalAlignment="Left" IsHitTestVisible="False"
+                                TextElement.Foreground="#E6EBF5"/>
+              <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
+                     AllowsTransparency="True" Focusable="False" PopupAnimation="Slide" VerticalOffset="2">
+                <Border x:Name="DropDownBorder" Background="#121A2A" BorderBrush="#33425C" BorderThickness="1" CornerRadius="8"
+                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                        MaxHeight="{TemplateBinding MaxDropDownHeight}" Margin="0,0,8,8">
+                  <ScrollViewer Margin="2,4" SnapsToDevicePixels="True" VerticalScrollBarVisibility="Auto">
+                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+                  </ScrollViewer>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Border BorderBrush="#2A354A" BorderThickness="1" Background="#0D111B">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="62"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="32"/>
+      </Grid.RowDefinitions>
+
+      <!-- 顶栏 -->
+      <Border x:Name="TopBar" Grid.Row="0" Background="#111624" BorderBrush="#1E293B" BorderThickness="0,0,0,1">
+        <Grid Margin="18,0,10,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Width="36" Height="36" CornerRadius="10" Background="#E8B44C">
+              <TextBlock Text="SP" Foreground="#1A1305" FontWeight="Bold" FontStyle="Italic" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+              <TextBlock Text="在线获取 Mod" FontSize="15.5" FontWeight="SemiBold" Foreground="#F5F7FB"/>
+              <TextBlock Text="从 GameBanana / Nexus Mods 搜索《白银之城》Mod，一键下载并导入 Mod 库" FontSize="10.5" Foreground="#8D9AB1" Margin="0,2,0,0"/>
+            </StackPanel>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+            <RadioButton x:Name="TabGameBanana" Style="{StaticResource SourceTab}" GroupName="Src" Content="GameBanana" IsChecked="True"/>
+            <RadioButton x:Name="TabNexus" Style="{StaticResource SourceTab}" GroupName="Src" Content="Nexus Mods"/>
+          </StackPanel>
+          <Button x:Name="BtnClose" Grid.Column="2" Style="{StaticResource WinBtn}" Content="&#xE8BB;" ToolTip="关闭"/>
+        </Grid>
+      </Border>
+
+      <!-- 内容区 -->
+      <Grid Grid.Row="1" Margin="16,12,16,10">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 工具栏 -->
+        <Border Grid.Row="0" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="13" Padding="12,10">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Height="34" CornerRadius="9" Background="#0D1420" BorderBrush="#2A354A" BorderThickness="1" MaxWidth="360" HorizontalAlignment="Left" MinWidth="240">
+              <Grid Margin="10,0,8,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#6F7B91" VerticalAlignment="Center"/>
+                <Grid Grid.Column="1" Margin="8,0,0,0">
+                  <TextBox x:Name="SearchBox" Background="Transparent" BorderThickness="0" Foreground="#E6EBF5" CaretBrush="#E8B44C" FontSize="12.5" VerticalContentAlignment="Center"/>
+                  <TextBlock x:Name="SearchPlaceholder" Text="搜索 Mod 名称 / 作者 / 分类…" FontSize="12.5" Foreground="#5C687D" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                </Grid>
+              </Grid>
+            </Border>
+            <CheckBox x:Name="ChkShowAdult" Grid.Column="1" Content="显示 R18 / 成人内容" Foreground="#C8D1E1" FontSize="12" VerticalAlignment="Center" Margin="10,0,2,0" ToolTip="默认隐藏第三方网站标记为成人 / 敏感（warn / hide）的 Mod；勾选后需确认已年满 18 周岁"/>
+            <ComboBox x:Name="SortCombo" Grid.Column="2" Width="170" Margin="8,0,0,0"/>
+            <Button x:Name="BtnRefresh" Grid.Column="3" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Height="34" Content="刷新列表"/>
+            <Button x:Name="BtnImportLocal" Grid.Column="4" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Height="34" Content="导入本地压缩包" ToolTip="导入已下载的 zip / 7z / rar 压缩包到 Mod 库"/>
+            <Button x:Name="BtnOpenSite" Grid.Column="5" Style="{StaticResource SecondaryBtn}" Margin="8,0,0,0" Height="34" Content="打开网页"/>
+          </Grid>
+        </Border>
+
+        <!-- Nexus 专属设置条 -->
+        <Border x:Name="NexusBar" Grid.Row="1" Visibility="Collapsed" Background="#172033" BorderBrush="#3A4660" BorderThickness="1" CornerRadius="12" Padding="12,10" Margin="0,8,0,0">
+          <StackPanel>
+            <TextBlock Text="Nexus Mods 页面受 Cloudflare 保护、下载需要登录账号。填写自己的 Personal API Key 后可在管理器内浏览最新 / 热门 Mod；免费账号无法通过 API 直接下载，可点「打开网页」手动下载后用「导入本地压缩包」导入。API Key 仅保存在本机 config.json。" TextWrapping="Wrap" FontSize="11.5" Foreground="#B8C5DA" LineHeight="18"/>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <TextBlock Text="API Key" VerticalAlignment="Center" FontSize="12" Foreground="#9FB0CA" Margin="0,0,8,0"/>
+              <TextBox x:Name="NexusKeyBox" Style="{StaticResource InputBox}" Width="360" Height="34" FontFamily="Consolas"/>
+              <Button x:Name="BtnSaveKey" Style="{StaticResource SecondaryBtn}" Content="保存并加载" Height="34" Margin="8,0,0,0"/>
+              <Button x:Name="BtnGetKey" Style="{StaticResource SecondaryBtn}" Content="获取 API Key" Height="34" Margin="8,0,0,0"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- 列表 + 详情 -->
+        <Grid Grid.Row="2" Margin="0,10,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="480"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+
+          <Border Grid.Column="0" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="13">
+            <Grid>
+              <ListBox x:Name="ResultList" Background="Transparent" BorderThickness="0" ItemContainerStyle="{StaticResource ResultItem}"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingStackPanel.IsVirtualizing="True" VirtualizingStackPanel.VirtualizationMode="Recycling">
+                <ListBox.ItemTemplate>
+                  <DataTemplate>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="112"/>
+                        <ColumnDefinition Width="*"/>
+                      </Grid.ColumnDefinitions>
+                      <Border Grid.Column="0" Width="112" Height="68" CornerRadius="8" Background="#0A0F18" ClipToBounds="True" VerticalAlignment="Center">
+                        <Image Source="{Binding ThumbUrl}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                      </Border>
+                      <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#F1F4FA" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding AuthorLine}" FontSize="11" Foreground="#93A1B8" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding MetaLine}" FontSize="10.5" Foreground="#7888A1" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding StatsLine}" FontSize="10.5" Foreground="#C8A55E" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                      </StackPanel>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock x:Name="ListEmptyText" Text="正在加载…" Foreground="#8E9BB2" FontSize="12.5" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center" Visibility="Collapsed" Margin="20"/>
+            </Grid>
+          </Border>
+
+          <Border Grid.Column="1" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="1" CornerRadius="13" Margin="12,0,0,0" Padding="16">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="210"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+
+              <Border Grid.Row="0" CornerRadius="11" Background="#0A0F18" ClipToBounds="True">
+                <Grid>
+                  <Image x:Name="DetailImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed"/>
+                  <TextBlock x:Name="DetailImagePlaceholder" Text="选择左侧 Mod 查看预览图" Foreground="#5C6A80" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
+              </Border>
+
+              <Grid Grid.Row="1" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="DetailTitle" Grid.Column="0" Text="未选择 Mod" FontSize="18.5" FontWeight="SemiBold" Foreground="#F4F6FB" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                <Button x:Name="BtnTranslate" Grid.Column="1" Style="{StaticResource SecondaryBtn}" Height="28" Padding="10,3" Content="翻译简介" FontSize="11.5" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="用机器翻译把 Mod 英文简介翻译成中文"/>
+              </Grid>
+              <TextBlock x:Name="DetailMeta" Grid.Row="2" Text="" FontSize="11.5" Foreground="#93A1B8" TextWrapping="Wrap" Margin="0,5,0,0"/>
+              <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,2,0,0">
+                <TextBlock x:Name="DetailStats" Text="" FontSize="11.5" Foreground="#D8B163" TextWrapping="Wrap"/>
+                <TextBlock x:Name="TranslateNote" Text="已翻译为中文（机器翻译，仅供参考）" FontSize="11" Foreground="#7FB58A" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+              </StackPanel>
+
+              <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                <TextBlock x:Name="DetailDesc" Text="从左侧选择一个 Mod，即可查看它的介绍、文件列表并下载导入。" FontSize="12.5" Foreground="#C8D2E1" TextWrapping="Wrap" LineHeight="20"/>
+              </ScrollViewer>
+
+              <Grid Grid.Row="5" Margin="0,10,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="FileCombo" Grid.Column="0" DisplayMemberPath="DisplayText" IsEnabled="False"/>
+                <Button x:Name="BtnOpenPage" Grid.Column="1" Style="{StaticResource SecondaryBtn}" Height="34" Margin="8,0,0,0" Content="打开网页"/>
+              </Grid>
+
+              <Grid Grid.Row="6" Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                  <CheckBox x:Name="ChkAutoEnable" Content="导入后自动启用" Foreground="#C8D1E1" FontSize="12" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="DownloadHint" Text="" Foreground="#7E8DA6" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                </StackPanel>
+                <Button x:Name="BtnDownload" Grid.Column="1" Style="{StaticResource AccentBtn}" Content="下载并导入 Mod" Height="40" MinWidth="150" IsEnabled="False"/>
+              </Grid>
+
+              <ProgressBar x:Name="DownloadProgress" Grid.Row="7" Height="4" Margin="0,10,0,0" Visibility="Collapsed" Foreground="#E8B44C" Background="#1A2234" BorderThickness="0" Minimum="0" Maximum="100"/>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+
+      <!-- 底部状态 -->
+      <Border Grid.Row="2" Background="#111624" BorderBrush="#1E293B" BorderThickness="0,1,0,0">
+        <Grid Margin="16,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <TextBlock x:Name="StatusText" Grid.Column="0" Text="就绪" FontSize="11.5" Foreground="#8D99AE" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="CountText" Grid.Column="1" Text="" FontSize="11.5" Foreground="#C8A55E" VerticalAlignment="Center" Margin="12,0,0,0"/>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

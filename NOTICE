@@ -1,0 +1,39 @@
+SilverPalaceModManager（《白银之城》Mod 管理器）
+Copyright (C) 2026 liumeng233 and contributors
+https://github.com/liumeng233/SilverPalaceModManager
+
+This program is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY
+or FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file for the full
+license text.
+
+--------------------------------------------------------------------------------
+第三方致谢 / Third-party acknowledgement
+--------------------------------------------------------------------------------
+
+BD2ModManager by bruhnn
+Copyright (c) 2025 bruhnn
+https://github.com/bruhnn/BD2ModManager
+License: GNU General Public License v3.0 (GPL-3.0)
+
+本项目的「Mod 库 + 启用/停用 + 一键复制同步到游戏目录」这一工作模式、
+卡片墙界面布局以及若干交互设计，参考并借鉴自 bruhnn 的开源项目
+BD2ModManager（棕色尘埃 2 Mod 管理器）。
+
+BD2ModManager is licensed under GPL-3.0. Its NOTICE asks derivative or
+related works to preserve the attribution "BD2ModManager by bruhnn" and not
+to misrepresent origin. We gratefully acknowledge bruhnn's work and keep the
+attribution visible both here and in the application's status bar.
+
+声明：
+1. 本项目是针对《白银之城》(Silver Palace) 独立实现的 C# / WPF 管理器，
+   不是 BD2ModManager 的官方版本，也未获得 bruhnn 的背书或认可。
+2. 本项目不包含 BD2ModManager 的源代码；若后续版本中引入了任何来源自
+   BD2ModManager 的代码或素材，将同样以 GPL-3.0 发布，并保留
+   "BD2ModManager by bruhnn" 的署名以及 bruhnn NOTICE 中的附加条款。
+3. 本项目整体以 GNU General Public License v3.0 发布，完整条款见 LICENSE。

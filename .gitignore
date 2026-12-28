@@ -1,0 +1,16 @@
+# 本地配置与日志（可能包含 Nexus API Key、个人游戏路径）
+config.json
+apply.log
+list.log
+*.log
+
+# 本地 Mod 库（不随仓库发布）
+Mods/
+
+# 构建/打包临时目录
+_publish/
+*.tmp
+*.bak
+.vs/
+bin/
+obj/
