@@ -302,12 +302,12 @@ namespace SilverPalaceModManager
                 if (!_uiWasUpdates)
                 {
                     _suppressAdultToggle = true;
-                    try { ChkShowAdult.IsChecked = true; }
+                    try { ChkShowAdult.IsChecked = false; }
                     finally { _suppressAdultToggle = false; }
-                    _onlyUpdates = true;
+                    _onlyUpdates = false;
                 }
                 ChkShowAdult.Content = "仅显示可更新";
-                ChkShowAdult.ToolTip = "只显示有新版本或可重新下载的 Mod；取消勾选可查看全部已安装 Mod 的检查结果";
+                ChkShowAdult.ToolTip = "默认显示全部已安装 Mod；勾选后只显示有新版本或可重新下载的 Mod";
                 HeaderTitle.Text = "可更新 Mod";
                 HeaderSubtitle.Text = "检查已拥有的 Mod 是否有新版本，并直接从来源网站下载、覆盖更新（保留启用状态）";
                 _win.Title = "可更新 Mod - 白银之城 Mod 管理器";
