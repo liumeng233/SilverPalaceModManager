@@ -32,7 +32,7 @@ namespace SilverPalaceModManager
 
         private TextBox SearchBox;
         private TextBlock SearchPlaceholder;
-        private Button BtnOnline, BtnImport, BtnOpenLib, BtnApply, BtnMin, BtnMax, BtnClose;
+        private Button BtnOnline, BtnUpdates, BtnImport, BtnOpenLib, BtnApply, BtnMin, BtnMax, BtnClose;
         private TextBlock ApplyText, LibCountText, PendingText, StatusText, GameStatus;
         private Ellipse StatusDot, GameDot;
         private RadioButton ChipAll, ChipOn, ChipOff;
@@ -141,6 +141,7 @@ namespace SilverPalaceModManager
             SearchBox = F<TextBox>("SearchBox");
             SearchPlaceholder = F<TextBlock>("SearchPlaceholder");
             BtnOnline = F<Button>("BtnOnline");
+            BtnUpdates = F<Button>("BtnUpdates");
             BtnImport = F<Button>("BtnImport");
             BtnOpenLib = F<Button>("BtnOpenLib");
             BtnApply = F<Button>("BtnApply");
@@ -200,6 +201,7 @@ namespace SilverPalaceModManager
             BtnClose.Click += (s, e) => { _win.Close(); };
 
             BtnOnline.Click += (s, e) => OpenOnlineWindow();
+            BtnUpdates.Click += (s, e) => OpenUpdatesWindow();
             BtnImport.Click += (s, e) => ImportFolderDialog();
             BtnOpenLib.Click += (s, e) => ModService.OpenInExplorer(_state.LibraryDir);
             BtnApply.Click += (s, e) => DoApply();
@@ -451,6 +453,7 @@ namespace SilverPalaceModManager
                 m.Deployed = isPresent;
                 if (m.IsEnabledMod != isPresent) pending++;
             }
+            if (_state.PendingUpdate) pending++;
             return pending + extras;
         }
 
@@ -768,6 +771,8 @@ namespace SilverPalaceModManager
         {
             _busy = busy;
             BtnApply.IsEnabled = !busy;
+            BtnOnline.IsEnabled = !busy;
+            BtnUpdates.IsEnabled = !busy;
             BtnImport.IsEnabled = !busy;
             BtnEnableAll.IsEnabled = !busy;
             BtnDisableAll.IsEnabled = !busy;
@@ -832,6 +837,11 @@ namespace SilverPalaceModManager
 
         private void FinishApply(ApplyResult r)
         {
+            if (r.Success)
+            {
+                _state.PendingUpdate = false;
+                ModService.SaveState(_state);
+            }
             SetBusy(false, null);
             ReloadLibrary(null);
             if (r.Success)
@@ -847,7 +857,7 @@ namespace SilverPalaceModManager
             }
         }
 
-        // ------------------------------------------------------------------ 在线获取
+        // ------------------------------------------------------------------ 在线获取 / 更新
         private void OpenOnlineWindow()
         {
             if (_busy) return;
@@ -856,6 +866,20 @@ namespace SilverPalaceModManager
                 ReloadLibrary(name);
                 SetStatus("已从在线源导入「" + name + "」到 Mod 库", true);
             });
+            dlg.ShowDialog();
+            string keep = _selected != null ? _selected.Name : null;
+            ReloadLibrary(keep);
+            UpdateCounters();
+        }
+
+        private void OpenUpdatesWindow()
+        {
+            if (_busy) return;
+            var dlg = new OnlineWindow(_state, _win, name =>
+            {
+                ReloadLibrary(name);
+                SetStatus("已更新「" + name + "」到新版本", true);
+            }, "updates");
             dlg.ShowDialog();
             string keep = _selected != null ? _selected.Name : null;
             ReloadLibrary(keep);

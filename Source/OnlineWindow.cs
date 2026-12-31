@@ -47,9 +47,13 @@ namespace SilverPalaceModManager
         private bool _showingTranslation;
         private int _translateToken;
         private bool _showAdult;
+        private bool _onlyUpdates;
+        private bool _uiWasUpdates;
+        private bool _suppressAdultToggle;
 
         private Border TopBar, NexusBar;
-        private RadioButton TabGameBanana, TabNexus;
+        private RadioButton TabGameBanana, TabNexus, TabUpdates;
+        private TextBlock HeaderTitle, HeaderSubtitle;
         private Button BtnClose, BtnRefresh, BtnImportLocal, BtnOpenSite, BtnSaveKey, BtnGetKey, BtnOpenPage, BtnDownload, BtnTranslate;
         private TextBox SearchBox, NexusKeyBox;
         private TextBlock SearchPlaceholder, ListEmptyText, DetailTitle, DetailMeta, DetailStats, DetailDesc, DetailImagePlaceholder, DownloadHint, StatusText, CountText, TranslateNote;
@@ -59,10 +63,17 @@ namespace SilverPalaceModManager
         private ProgressBar DownloadProgress;
 
         public OnlineWindow(AppState state, Window owner, Action<string> onLibraryChanged)
+            : this(state, owner, onLibraryChanged, "gb")
+        {
+        }
+
+        public OnlineWindow(AppState state, Window owner, Action<string> onLibraryChanged, string initialSource)
         {
             _state = state;
             _owner = owner;
             _onLibraryChanged = onLibraryChanged;
+            if (initialSource == "nexus" || initialSource == "updates") _source = initialSource;
+            else _source = "gb";
             var asm = Assembly.GetExecutingAssembly();
             using (var s = asm.GetManifestResourceStream("OnlineUI.xaml"))
             {
@@ -72,6 +83,14 @@ namespace SilverPalaceModManager
             SetupWindow();
             BindControls();
             AttachEvents();
+            _suppressSort = true;
+            try
+            {
+                if (_source == "nexus") TabNexus.IsChecked = true;
+                else if (_source == "updates") TabUpdates.IsChecked = true;
+                else TabGameBanana.IsChecked = true;
+            }
+            finally { _suppressSort = false; }
             SetupSortOptions();
             UpdateSourceBar();
         }
@@ -117,6 +136,9 @@ namespace SilverPalaceModManager
             NexusBar = F<Border>("NexusBar");
             TabGameBanana = F<RadioButton>("TabGameBanana");
             TabNexus = F<RadioButton>("TabNexus");
+            TabUpdates = F<RadioButton>("TabUpdates");
+            HeaderTitle = F<TextBlock>("HeaderTitle");
+            HeaderSubtitle = F<TextBlock>("HeaderSubtitle");
             BtnClose = F<Button>("BtnClose");
             BtnRefresh = F<Button>("BtnRefresh");
             BtnImportLocal = F<Button>("BtnImportLocal");
@@ -172,6 +194,11 @@ namespace SilverPalaceModManager
                 if (_source == "nexus" || _busy) return;
                 await SwitchSourceAsync("nexus");
             };
+            TabUpdates.Checked += async (s, e) =>
+            {
+                if (_source == "updates" || _busy) return;
+                await SwitchSourceAsync("updates");
+            };
 
             SearchBox.TextChanged += (s, e) =>
             {
@@ -183,6 +210,7 @@ namespace SilverPalaceModManager
                 if (_suppressSort || _busy) return;
                 if (_source == "gb") await LoadGameBananaListAsync(false);
                 else if (_source == "nexus") await LoadNexusAsync(false);
+                else if (_source == "updates") SortAndRefreshUpdates();
             };
             BtnRefresh.Click += async (s, e) => await RefreshListAsync();
             BtnImportLocal.Click += async (s, e) => await ImportLocalArchivesAsync();
@@ -196,10 +224,14 @@ namespace SilverPalaceModManager
             ResultList.SelectionChanged += async (s, e) => await HandleSelectionAsync();
             BtnOpenPage.Click += (s, e) => { if (_selected != null) OpenUrl(_selected.ProfileUrl); };
             FileCombo.SelectionChanged += (s, e) => UpdateDownloadState();
-            BtnDownload.Click += async (s, e) => await DownloadSelectedAsync();
+            BtnDownload.Click += async (s, e) =>
+            {
+                if (_source == "updates") await UpdateSelectedAsync();
+                else await DownloadSelectedAsync();
+            };
             BtnTranslate.Click += async (s, e) => await ToggleTranslationAsync();
             ChkAutoEnable.Click += (s, e) => { };
-            ChkShowAdult.Click += (s, e) => HandleAdultToggle();
+            ChkShowAdult.Click += (s, e) => HandleShowAdultToggle();
             ChkShowAdult.IsChecked = false;
 
             _win.Loaded += async (s, e) =>
@@ -222,6 +254,12 @@ namespace SilverPalaceModManager
                 items.Add(new SortOption { Key = "Generic_MostViewed", Label = "最多浏览" });
                 items.Add(new SortOption { Key = "Generic_Alphabetically", Label = "名称 A-Z" });
             }
+            else if (_source == "updates")
+            {
+                items.Add(new SortOption { Key = "update", Label = "可更新优先" });
+                items.Add(new SortOption { Key = "name", Label = "名称 A-Z" });
+                items.Add(new SortOption { Key = "source", Label = "按来源排序" });
+            }
             else
             {
                 items.Add(new SortOption { Key = "trending", Label = "热门 Trending" });
@@ -238,7 +276,10 @@ namespace SilverPalaceModManager
             get
             {
                 var o = SortCombo.SelectedItem as SortOption;
-                return o != null ? o.Key : (_source == "gb" ? "Generic_MostDownloaded" : "latest_added");
+                if (o != null) return o.Key;
+                if (_source == "gb") return "Generic_MostDownloaded";
+                if (_source == "updates") return "update";
+                return "latest_added";
             }
         }
 
@@ -253,8 +294,46 @@ namespace SilverPalaceModManager
 
         private void UpdateSourceBar()
         {
+            bool updates = _source == "updates";
             NexusBar.Visibility = _source == "nexus" ? Visibility.Visible : Visibility.Collapsed;
+            BtnOpenSite.Visibility = updates ? Visibility.Collapsed : Visibility.Visible;
+            if (updates)
+            {
+                if (!_uiWasUpdates)
+                {
+                    _suppressAdultToggle = true;
+                    try { ChkShowAdult.IsChecked = true; }
+                    finally { _suppressAdultToggle = false; }
+                    _onlyUpdates = true;
+                }
+                ChkShowAdult.Content = "仅显示可更新";
+                ChkShowAdult.ToolTip = "只显示有新版本或可重新下载的 Mod；取消勾选可查看全部已安装 Mod 的检查结果";
+                HeaderTitle.Text = "可更新 Mod";
+                HeaderSubtitle.Text = "检查已拥有的 Mod 是否有新版本，并直接从来源网站下载、覆盖更新（保留启用状态）";
+                _win.Title = "可更新 Mod - 白银之城 Mod 管理器";
+                if (SearchPlaceholder != null) SearchPlaceholder.Text = "搜索已安装 Mod / 作者 / 来源…";
+                BtnRefresh.Content = "重新检查更新";
+            }
+            else
+            {
+                if (_uiWasUpdates)
+                {
+                    _suppressAdultToggle = true;
+                    try { ChkShowAdult.IsChecked = false; }
+                    finally { _suppressAdultToggle = false; }
+                    _showAdult = false;
+                    _onlyUpdates = false;
+                }
+                ChkShowAdult.Content = "显示 R18 / 成人内容";
+                ChkShowAdult.ToolTip = "默认隐藏第三方网站标记为成人 / 敏感（warn / hide）的 Mod；勾选后需确认已年满 18 周岁";
+                HeaderTitle.Text = "在线获取 Mod";
+                HeaderSubtitle.Text = "从 GameBanana / Nexus Mods 搜索《白银之城》Mod，一键下载并导入 Mod 库";
+                _win.Title = "在线获取 Mod - 白银之城 Mod 管理器";
+                SearchPlaceholder.Text = "搜索 Mod 名称 / 作者 / 分类…";
+                BtnRefresh.Content = "刷新列表";
+            }
             BtnOpenSite.Content = _source == "gb" ? "打开 GameBanana" : "打开 Nexus 页面";
+            _uiWasUpdates = updates;
             UpdateDownloadState();
         }
 
@@ -264,13 +343,14 @@ namespace SilverPalaceModManager
             _loadToken++;
             SetupSortOptions();
             UpdateSourceBar();
-            ClearResults("正在加载…");
+            ClearResults(src == "updates" ? "正在检查已安装 Mod 的更新…" : "正在加载…");
             await LoadCurrentSourceAsync(true);
         }
 
         private async Task LoadCurrentSourceAsync(bool force)
         {
             if (_source == "gb") await LoadGameBananaListAsync(force);
+            else if (_source == "updates") await LoadUpdatesAsync(force);
             else await LoadNexusAsync(force);
         }
 
@@ -282,6 +362,7 @@ namespace SilverPalaceModManager
                 _gbCache.Remove(SelectedSortKey);
                 await LoadGameBananaListAsync(true);
             }
+            else if (_source == "updates") await LoadUpdatesAsync(true);
             else await LoadNexusAsync(true);
         }
 
@@ -373,6 +454,86 @@ namespace SilverPalaceModManager
             }
         }
 
+        private async Task LoadUpdatesAsync(bool force)
+        {
+            if (_busy) return;
+            int token = ++_loadToken;
+            SetBusy(true, "正在检查已安装 Mod 的更新…");
+            ClearResults("正在检查更新，请稍候…");
+            try
+            {
+                var mods = await Task.Run(() => ModService.ScanLibrary(_state));
+                Action<int, int, string> prog = (done, total, name) =>
+                {
+                    _win.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (token != _loadToken) return;
+                        SetStatus("正在检查更新：" + done + " / " + total + "（" + name + "）");
+                    }));
+                };
+                var list = await OnlineService.CheckUpdatesAsync(mods, (_state.NexusApiKey ?? "").Trim(), prog);
+                if (token != _loadToken) return;
+                SortUpdates(list);
+                BindAll(list);
+                int can = 0;
+                foreach (var m in list) if (m.CanUpdate) can++;
+                SetStatus("检查完成：共 " + list.Count + " 个已安装 Mod，其中 " + can + " 个可更新");
+            }
+            catch (Exception ex)
+            {
+                if (token == _loadToken)
+                {
+                    ListEmptyText.Text = "检查更新失败：\n" + ex.Message + "\n\n请检查网络连接后点击「重新检查更新」重试。";
+                    ListEmptyText.Visibility = Visibility.Visible;
+                    SetStatus("检查更新失败：" + ex.Message);
+                }
+            }
+            finally
+            {
+                if (token == _loadToken) SetBusy(false, null);
+            }
+        }
+
+        private void SortUpdates(List<OnlineMod> list)
+        {
+            if (list == null) return;
+            string key = SelectedSortKey;
+            list.Sort((a, b) =>
+            {
+                if (a == null && b == null) return 0;
+                if (a == null) return 1;
+                if (b == null) return -1;
+                if (key == "update")
+                {
+                    int ra = UpdateRank(a);
+                    int rb = UpdateRank(b);
+                    if (ra != rb) return ra.CompareTo(rb);
+                }
+                else if (key == "source")
+                {
+                    int c = string.Compare(a.Source ?? "", b.Source ?? "", StringComparison.OrdinalIgnoreCase);
+                    if (c != 0) return c;
+                }
+                return string.Compare(a.Name ?? "", b.Name ?? "", StringComparison.CurrentCultureIgnoreCase);
+            });
+        }
+
+        private static int UpdateRank(OnlineMod m)
+        {
+            if (m.CanUpdate) return 0;
+            if (m.UpdateStatus == "检查失败") return 1;
+            if (m.UpdateStatus == "已是最新") return 2;
+            return 3;
+        }
+
+        private void SortAndRefreshUpdates()
+        {
+            if (_source != "updates" || _all == null) return;
+            var copy = new List<OnlineMod>(_all);
+            SortUpdates(copy);
+            BindAll(copy);
+        }
+
         private async Task SaveNexusKeyAsync()
         {
             if (_busy) return;
@@ -421,6 +582,19 @@ namespace SilverPalaceModManager
             }
         }
 
+        private void HandleShowAdultToggle()
+        {
+            if (ChkShowAdult == null || _suppressAdultToggle) return;
+            if (_source == "updates")
+            {
+                _onlyUpdates = ChkShowAdult.IsChecked == true;
+                ApplyFilter();
+                SetStatus(_onlyUpdates ? "仅显示可更新的 Mod" : "显示全部已安装 Mod 的检查结果");
+                return;
+            }
+            HandleAdultToggle();
+        }
+
         private void HandleAdultToggle()
         {
             if (ChkShowAdult == null) return;
@@ -457,17 +631,36 @@ namespace SilverPalaceModManager
             _view.Refresh();
             int visible = 0;
             foreach (var o in _view) visible++;
+            bool updates = _source == "updates";
             int hiddenAdult = 0;
-            if (!_showAdult && _all != null)
+            int can = 0;
+            if (!updates && !_showAdult && _all != null)
             {
                 foreach (var m in _all) if (m != null && m.IsAdult) hiddenAdult++;
             }
-            CountText.Text = "显示 " + visible + " / " + _all.Count + " 个 Mod"
-                + (hiddenAdult > 0 ? "（已隐藏 " + hiddenAdult + " 个成人/敏感 Mod）" : "");
+            if (updates)
+            {
+                if (_all != null) foreach (var m in _all) if (m != null && m.CanUpdate) can++;
+                CountText.Text = "显示 " + visible + " / " + _all.Count + " 个已安装 Mod（可更新 " + can + " 个）";
+            }
+            else
+            {
+                CountText.Text = "显示 " + visible + " / " + _all.Count + " 个 Mod"
+                    + (hiddenAdult > 0 ? "（已隐藏 " + hiddenAdult + " 个成人/敏感 Mod）" : "");
+            }
             if (visible == 0)
             {
                 string q = SearchBox.Text != null ? SearchBox.Text.Trim() : "";
-                if (hiddenAdult > 0 && string.IsNullOrEmpty(q))
+                if (updates)
+                {
+                    if (_onlyUpdates && can > 0)
+                        ListEmptyText.Text = "没有匹配「" + q + "」的可更新 Mod\n\n可换个关键词，或取消勾选「仅显示可更新」查看全部检查结果。";
+                    else if (_onlyUpdates)
+                        ListEmptyText.Text = "当前没有可更新的 Mod。\n\n所有已安装 Mod 都是最新版本、缺少来源信息，或检查失败。\n取消勾选上方「仅显示可更新」可查看全部 Mod 的检查结果。";
+                    else
+                        ListEmptyText.Text = string.IsNullOrEmpty(q) ? "Mod 库中没有已安装的 Mod" : "没有匹配「" + q + "」的已安装 Mod";
+                }
+                else if (hiddenAdult > 0 && string.IsNullOrEmpty(q))
                     ListEmptyText.Text = "已按安全设置隐藏全部 " + hiddenAdult + " 个成人 / 敏感 Mod。\n\n如需查看，请勾选上方「显示 R18 / 成人内容」并确认您已年满 18 周岁。";
                 else if (hiddenAdult > 0)
                     ListEmptyText.Text = "没有匹配「" + q + "」的 Mod\n（另有 " + hiddenAdult + " 个成人 / 敏感 Mod 已隐藏）";
@@ -495,11 +688,16 @@ namespace SilverPalaceModManager
         {
             var m = obj as OnlineMod;
             if (m == null) return false;
-            if (m.IsAdult && !_showAdult) return false;
+            if (_source == "updates")
+            {
+                if (_onlyUpdates && !m.CanUpdate) return false;
+            }
+            else if (m.IsAdult && !_showAdult) return false;
             string q = SearchBox != null && SearchBox.Text != null ? SearchBox.Text.Trim() : "";
             if (q.Length == 0) return true;
             string hay = ((m.Name ?? "") + " " + (m.Author ?? "") + " " + (m.Category ?? "") + " "
-                + (m.Version ?? "") + " " + (m.Summary ?? "") + " " + (m.Source ?? "")).ToLowerInvariant();
+                + (m.Version ?? "") + " " + (m.InstalledVersion ?? "") + " " + (m.Summary ?? "") + " "
+                + (m.Source ?? "") + " " + (m.UpdateStatus ?? "")).ToLowerInvariant();
             foreach (var token in q.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 if (!hay.Contains(token.ToLowerInvariant())) return false;
@@ -530,6 +728,11 @@ namespace SilverPalaceModManager
         {
             try
             {
+                if (_source == "updates")
+                {
+                    if (token == _detailToken && ReferenceEquals(_selected, mod)) ShowDetailLoaded(mod);
+                    return;
+                }
                 if (_source == "gb")
                 {
                     if (!mod.DetailLoaded)
@@ -588,18 +791,28 @@ namespace SilverPalaceModManager
 
         private void ShowDetail(OnlineMod mod)
         {
+            bool updates = _source == "updates";
             DetailTitle.Text = string.IsNullOrEmpty(mod.Name) ? "未命名 Mod" : mod.Name;
             DetailMeta.Text = JoinMeta(mod);
             DetailStats.Text = mod.StatsLine ?? "";
-            ApplyDescription(mod, true);
+            ApplyDescription(mod, !updates);
             FileCombo.ItemsSource = mod.Files;
             FileCombo.SelectedIndex = mod.Files != null && mod.Files.Count > 0 ? 0 : -1;
             FileCombo.IsEnabled = mod.Files != null && mod.Files.Count > 0;
-            DownloadHint.Text = _source == "gb"
-                ? (mod.Files.Count > 0 ? "支持 zip / 7z / rar，下载后自动解压并导入 Mod 库" : "正在读取文件列表…")
-                : "免费账号无法 API 直链下载：请点「打开网页」手动下载，再用「导入本地压缩包」";
+            if (updates)
+            {
+                DownloadHint.Text = string.IsNullOrEmpty(mod.UpdateNote)
+                    ? "正在检查版本信息…" : mod.UpdateNote;
+                BtnDownload.Content = mod.CanUpdate ? "更新此 Mod" : "无需更新";
+            }
+            else
+            {
+                DownloadHint.Text = _source == "gb"
+                    ? (mod.Files.Count > 0 ? "支持 zip / 7z / rar，下载后自动解压并导入 Mod 库" : "正在读取文件列表…")
+                    : "免费账号无法 API 直链下载：请点「打开网页」手动下载，再用「导入本地压缩包」";
+                BtnDownload.Content = _source == "gb" ? "下载并导入 Mod" : "下载并导入（API）";
+            }
             BtnOpenPage.IsEnabled = true;
-            BtnDownload.Content = _source == "gb" ? "下载并导入 Mod" : "下载并导入（API）";
             UpdateDownloadState();
 
             int token = _detailToken;
@@ -608,6 +821,7 @@ namespace SilverPalaceModManager
 
         private void ShowDetailLoaded(OnlineMod mod)
         {
+            bool updates = _source == "updates";
             DetailTitle.Text = string.IsNullOrEmpty(mod.Name) ? "未命名 Mod" : mod.Name;
             DetailMeta.Text = JoinMeta(mod);
             DetailStats.Text = mod.StatsLine ?? "";
@@ -615,7 +829,13 @@ namespace SilverPalaceModManager
             FileCombo.ItemsSource = mod.Files;
             FileCombo.SelectedIndex = mod.Files != null && mod.Files.Count > 0 ? 0 : -1;
             FileCombo.IsEnabled = !_busy && mod.Files != null && mod.Files.Count > 0;
-            if (_source == "gb")
+            if (updates)
+            {
+                DownloadHint.Text = string.IsNullOrEmpty(mod.UpdateNote)
+                    ? "请选择要下载的更新文件。" : mod.UpdateNote;
+                BtnDownload.Content = mod.CanUpdate ? "更新此 Mod" : "无需更新";
+            }
+            else if (_source == "gb")
             {
                 if (mod.Files != null && mod.Files.Count > 0)
                     DownloadHint.Text = "支持 zip / 7z / rar，下载后自动解压并导入 Mod 库";
@@ -744,6 +964,12 @@ namespace SilverPalaceModManager
         private string JoinMeta(OnlineMod mod)
         {
             var parts = new List<string>();
+            if (mod.IsUpdateItem)
+            {
+                if (!string.IsNullOrWhiteSpace(mod.AuthorLine)) parts.Add(mod.AuthorLine);
+                if (!string.IsNullOrWhiteSpace(mod.MetaLine)) parts.Add(mod.MetaLine);
+                return string.Join(" · ", parts.ToArray());
+            }
             parts.Add(mod.Source == "Nexus" ? "来源 Nexus Mods" : "来源 GameBanana");
             if (!string.IsNullOrWhiteSpace(mod.AuthorLine)) parts.Add(mod.AuthorLine);
             if (!string.IsNullOrWhiteSpace(mod.MetaLine)) parts.Add(mod.MetaLine);
@@ -756,7 +982,9 @@ namespace SilverPalaceModManager
             DetailTitle.Text = "未选择 Mod";
             DetailMeta.Text = "";
             DetailStats.Text = "";
-            DetailDesc.Text = "从左侧选择一个 Mod，即可查看它的介绍、文件列表并下载导入。在 Nexus Mods 页还可以把手动下载的压缩包用上方「导入本地压缩包」导入。";
+            DetailDesc.Text = _source == "updates"
+                ? "从左侧选择一个已安装的 Mod，即可查看已安装版本与来源最新版本，并直接下载覆盖更新。"
+                : "从左侧选择一个 Mod，即可查看它的介绍、文件列表并下载导入。在 Nexus Mods 页还可以把手动下载的压缩包用上方「导入本地压缩包」导入。";
             _showingTranslation = false;
             TranslateNote.Visibility = Visibility.Collapsed;
             BtnTranslate.Visibility = Visibility.Collapsed;
@@ -778,6 +1006,17 @@ namespace SilverPalaceModManager
             DetailImage.Visibility = Visibility.Collapsed;
             DetailImagePlaceholder.Text = "正在加载预览图…";
             DetailImagePlaceholder.Visibility = Visibility.Visible;
+            if (!string.IsNullOrEmpty(mod.LocalPreviewPath))
+            {
+                var localBmp = ModService.LoadBitmap(mod.LocalPreviewPath, 1280);
+                if (localBmp != null && token == _detailToken && ReferenceEquals(_selected, mod))
+                {
+                    DetailImage.Source = localBmp;
+                    DetailImage.Visibility = Visibility.Visible;
+                    DetailImagePlaceholder.Visibility = Visibility.Collapsed;
+                    return;
+                }
+            }
             string url = !string.IsNullOrEmpty(mod.PreviewUrl) ? mod.PreviewUrl : mod.ThumbUrl;
             if (string.IsNullOrEmpty(url))
             {
@@ -786,6 +1025,19 @@ namespace SilverPalaceModManager
             }
             try
             {
+                if (url.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string localPath = null;
+                    try { localPath = new Uri(url).LocalPath; } catch { }
+                    var localBmp = ModService.LoadBitmap(localPath, 1280);
+                    if (localBmp != null && token == _detailToken && ReferenceEquals(_selected, mod))
+                    {
+                        DetailImage.Source = localBmp;
+                        DetailImage.Visibility = Visibility.Visible;
+                        DetailImagePlaceholder.Visibility = Visibility.Collapsed;
+                        return;
+                    }
+                }
                 byte[] bytes = await OnlineService.DownloadBytesAsync(url, 8 * 1024 * 1024);
                 if (token != _detailToken || !ReferenceEquals(_selected, mod)) return;
                 var bmp = new BitmapImage();
@@ -816,6 +1068,14 @@ namespace SilverPalaceModManager
         private void UpdateDownloadState()
         {
             var file = FileCombo.SelectedItem as DownloadFile;
+            if (_source == "updates")
+            {
+                bool can = _selected != null && _selected.CanUpdate && file != null;
+                BtnDownload.IsEnabled = !_busy && can;
+                BtnOpenPage.IsEnabled = !_busy && _selected != null && !string.IsNullOrEmpty(_selected.ProfileUrl);
+                BtnDownload.Content = _selected != null && _selected.CanUpdate ? "更新此 Mod" : "无需更新";
+                return;
+            }
             bool hasFile = _selected != null && file != null;
             BtnDownload.IsEnabled = !_busy && hasFile;
             BtnOpenPage.IsEnabled = !_busy && _selected != null && !string.IsNullOrEmpty(_selected.ProfileUrl);
@@ -928,13 +1188,17 @@ namespace SilverPalaceModManager
                 SetStatus("正在解压并导入 Mod 库…");
                 DownloadProgress.IsIndeterminate = true;
                 string author = mod.Author ?? "";
-                string version = mod.Version ?? "";
+                string version = !string.IsNullOrWhiteSpace(mod.Version) ? mod.Version : ((file.Version ?? "").Trim());
                 string link = mod.ProfileUrl ?? "";
                 string desc = mod.Description ?? mod.Summary ?? "";
-                string src = _source == "gb" ? "GameBanana" : "Nexus Mods";
+                string src = _source == "gb" ? "GameBanana" : "Nexus";
                 string srcId = mod.Id ?? "";
+                long updatedUnix = mod.UpdatedUnix;
+                string fileId = file.Id ?? "";
+                string fileName = file.FileName ?? "";
                 string finalName = await Task.Run(() => ModService.ImportArchiveAsMod(
-                    _state, tempFile, cleanName, author, version, link, desc, src, srcId, previewBytes, overwrite, null));
+                    _state, tempFile, cleanName, author, version, link, desc, src, srcId,
+                    previewBytes, overwrite, null, updatedUnix, fileId, fileName));
 
                 bool autoEnable = ChkAutoEnable.IsChecked == true;
                 if (autoEnable)
@@ -945,6 +1209,11 @@ namespace SilverPalaceModManager
                         _state.Enabled.Add(finalName);
                         ModService.SaveState(_state);
                     }
+                }
+                if (overwrite && _state.Enabled.Any(x => string.Equals(x, finalName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _state.PendingUpdate = true;
+                    ModService.SaveState(_state);
                 }
                 if (_onLibraryChanged != null) _onLibraryChanged(finalName);
                 string msg = "下载并导入成功！\n\n已导入到 Mod 库：" + finalName
@@ -961,6 +1230,181 @@ namespace SilverPalaceModManager
             {
                 SetStatus("下载/导入失败：" + ex.Message);
                 MessageBox.Show(_win, "下载或导入失败：\n\n" + ex.Message, "在线获取 Mod", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            finally
+            {
+                try { DeleteDir(tempDir); } catch { }
+                DownloadProgress.Visibility = Visibility.Collapsed;
+                DownloadProgress.IsIndeterminate = false;
+                SetBusy(false, null);
+                if (_selected != null) ShowDetailLoaded(_selected);
+            }
+        }
+
+        private async Task UpdateSelectedAsync()
+        {
+            if (_busy || _selected == null) return;
+            var mod = _selected;
+            if (!mod.CanUpdate)
+            {
+                MessageBox.Show(_win, "当前选中的 Mod 没有可用更新。", "可更新 Mod", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var file = FileCombo.SelectedItem as DownloadFile;
+            if (file == null)
+            {
+                MessageBox.Show(_win, "请先选择一个要下载的更新文件。", "可更新 Mod", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            string folderName = Path.GetFileName((mod.ModDir ?? "").TrimEnd('\\'));
+            if (string.IsNullOrEmpty(folderName)) folderName = mod.Name;
+            string dest = Path.Combine(_state.LibraryDir, folderName);
+            if (!Directory.Exists(dest))
+            {
+                MessageBox.Show(_win, "在 Mod 库中找不到要更新的文件夹：\n\n" + dest + "\n\n请回到主界面刷新 Mod 库后重试。", "可更新 Mod", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            string apiKey = (_state.NexusApiKey ?? "").Trim();
+            if (mod.Source == "Nexus" && apiKey.Length == 0)
+            {
+                MessageBox.Show(_win, "请先填写 Nexus Mods API Key 并点击「保存并加载」。", "需要 API Key", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
+            string installedText = OnlineService.VersionText(mod.InstalledVersion);
+            string latestText = OnlineService.VersionText(!string.IsNullOrWhiteSpace(mod.Version) ? mod.Version : file.Version);
+            var confirm = MessageBox.Show(_win,
+                "确定更新这个 Mod 吗？\n\n"
+                + "Mod：" + folderName + "\n"
+                + "已安装：" + installedText + "\n"
+                + "来源最新：" + latestText + "\n"
+                + "更新文件：" + (file.FileName ?? file.DisplayText ?? "") + "\n\n"
+                + "将下载所选文件并覆盖 Mod 库中的现有文件夹；启用状态会保留。",
+                "更新 Mod", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            string tempDir = Path.Combine(Path.GetTempPath(), "SPMM_update_dl_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            string ext = Path.GetExtension(file.FileName);
+            if (string.IsNullOrEmpty(ext) || ext.Length > 10) ext = ".zip";
+            string tempFile = Path.Combine(tempDir, "update" + ext.ToLowerInvariant());
+            SetBusy(true, "准备更新 " + folderName + "…");
+            DownloadProgress.Visibility = Visibility.Visible;
+            DownloadProgress.IsIndeterminate = false;
+            DownloadProgress.Value = 0;
+            try
+            {
+                string dlUrl = file.Url;
+                if (mod.Source == "Nexus")
+                {
+                    SetStatus("正在向 Nexus Mods 请求下载地址…");
+                    try
+                    {
+                        dlUrl = await OnlineService.GetNexusDownloadUrlAsync(apiKey, mod.Id, file.Id);
+                    }
+                    catch (NexusPremiumRequiredException ex)
+                    {
+                        SetStatus("Nexus 免费账号不支持 API 直链下载");
+                        var r = MessageBox.Show(_win,
+                            "Nexus Mods 免费账号无法通过 API 直接下载更新文件。\n\n是否现在打开该 Mod 的下载页面？\n下载压缩包后，可在「在线获取 Mod」窗口用「导入本地压缩包」导入，再按提示覆盖。\n\n" + ex.Message,
+                            "需要手动下载", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                        if (r == MessageBoxResult.Yes) OpenUrl((mod.ProfileUrl ?? "") + "?tab=files");
+                        return;
+                    }
+                }
+                if (string.IsNullOrWhiteSpace(dlUrl)) throw new Exception("没有可用的下载地址");
+
+                SetStatus("正在下载更新：" + folderName);
+                Action<long, long> prog = (done, total) =>
+                {
+                    _win.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (total > 0)
+                        {
+                            double pct = Math.Min(100.0, done * 100.0 / total);
+                            DownloadProgress.IsIndeterminate = false;
+                            DownloadProgress.Value = pct;
+                            SetStatus("正在下载更新：" + folderName + "  " + ModService.FormatSize(done) + " / " + ModService.FormatSize(total) + "（" + pct.ToString("0") + "%）");
+                        }
+                        else
+                        {
+                            DownloadProgress.IsIndeterminate = true;
+                            SetStatus("正在下载更新：" + folderName + "  " + ModService.FormatSize(done));
+                        }
+                    }));
+                };
+                await OnlineService.DownloadFileAsync(dlUrl, tempFile, prog);
+                DownloadProgress.IsIndeterminate = false;
+                DownloadProgress.Value = 100;
+
+                SetStatus("下载完成，正在读取预览图…");
+                byte[] previewBytes = null;
+                string previewUrl = !string.IsNullOrEmpty(mod.PreviewUrl) ? mod.PreviewUrl : mod.ThumbUrl;
+                if (!string.IsNullOrEmpty(previewUrl)
+                    && previewUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { previewBytes = await OnlineService.DownloadBytesAsync(previewUrl, 6 * 1024 * 1024); }
+                    catch { }
+                }
+
+                SetStatus("正在解压并替换旧版本…");
+                DownloadProgress.IsIndeterminate = true;
+                string author = mod.Author ?? "";
+                string version = !string.IsNullOrWhiteSpace(file.Version) ? file.Version : (mod.Version ?? "");
+                string link = mod.ProfileUrl ?? "";
+                string desc = mod.Description ?? mod.Summary ?? "";
+                string src = mod.Source ?? "";
+                string srcId = mod.Id ?? "";
+                long updatedUnix = mod.UpdatedUnix;
+                string fileId = file.Id ?? "";
+                string fileName = file.FileName ?? "";
+                string finalName = await Task.Run(() => ModService.UpdateModFromArchive(
+                    _state, tempFile, folderName, author, version, link, desc, src, srcId,
+                    previewBytes, updatedUnix, fileId, fileName));
+
+                bool enabled = _state.Enabled.Any(x => string.Equals(x, finalName, StringComparison.OrdinalIgnoreCase));
+                if (enabled)
+                {
+                    _state.PendingUpdate = true;
+                    ModService.SaveState(_state);
+                }
+
+                mod.InstalledVersion = version;
+                mod.Version = version;
+                mod.CanUpdate = false;
+                mod.UpdateStatus = "已是最新";
+                mod.UpdateNote = "已在 " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " 更新到 " + OnlineService.VersionText(version) + "。";
+                mod.MetaLine = "已安装 " + OnlineService.VersionText(version) + " → 来源最新 " + OnlineService.VersionText(version) + " · 刚刚更新";
+                mod.StatsLine = "已是最新 · 当前 " + OnlineService.VersionText(version);
+                mod.Raise("AuthorLine");
+                mod.Raise("MetaLine");
+                mod.Raise("StatsLine");
+                if (_onLibraryChanged != null) _onLibraryChanged(finalName);
+
+                string tail = enabled
+                    ? "该 Mod 处于启用状态，请回到主界面点击「应用更改」使新版本写入 AuroraMods。"
+                    : "该 Mod 处于停用状态，启用后点击「应用更改」即可使用新版本。";
+                SetStatus("更新完成：" + finalName + " → " + OnlineService.VersionText(version));
+                MessageBox.Show(_win,
+                    "更新成功！\n\nMod：" + finalName + "\n版本：" + OnlineService.VersionText(version) + "\n\n" + tail,
+                    "可更新 Mod", MessageBoxButton.OK, MessageBoxImage.Information);
+
+                ApplyFilter();
+                if (_selected == mod && !FilterPredicate(mod))
+                {
+                    _selected = null;
+                    ShowDetailEmpty();
+                }
+            }
+            catch (NexusAuthException ex)
+            {
+                SetStatus(ex.Message);
+                MessageBox.Show(_win, ex.Message, "Nexus Mods", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("更新失败：" + ex.Message);
+                MessageBox.Show(_win, "更新失败：\n\n" + ex.Message + "\n\n旧版本仍保留在 Mod 库中，未被删除。", "可更新 Mod", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             finally
             {
@@ -1045,8 +1489,11 @@ namespace SilverPalaceModManager
             BtnOpenSite.IsEnabled = !busy;
             TabGameBanana.IsEnabled = !busy;
             TabNexus.IsEnabled = !busy;
+            TabUpdates.IsEnabled = !busy;
             SortCombo.IsEnabled = !busy;
-            ResultList.IsEnabled = !busy;
+            ResultList.IsHitTestVisible = !busy;
+            ResultList.Focusable = !busy;
+            ResultList.IsTabStop = !busy;
             FileCombo.IsEnabled = !busy && _selected != null && _selected.Files != null && _selected.Files.Count > 0;
             if (BtnTranslate != null)
             {
@@ -1065,6 +1512,11 @@ namespace SilverPalaceModManager
 
         private void OpenCurrentSite()
         {
+            if (_source == "updates")
+            {
+                if (_selected != null) OpenUrl(_selected.ProfileUrl);
+                return;
+            }
             OpenUrl(_source == "gb" ? OnlineService.GameBananaGameUrl : OnlineService.NexusGameUrl);
         }
 

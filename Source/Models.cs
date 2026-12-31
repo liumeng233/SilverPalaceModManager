@@ -20,6 +20,8 @@ namespace SilverPalaceModManager
         public string Author { get; set; }
         public string Version { get; set; }
         public string Link { get; set; }
+        public string Source { get; set; }
+        public string SourceId { get; set; }
         public string Description { get; set; }
         public string TypeLabel { get; set; }
         public string TypeKind { get; set; }
@@ -31,6 +33,7 @@ namespace SilverPalaceModManager
         public ImageSource PreviewImage { get; set; }
         public bool Deployed { get; set; }
         public string ConflictNote { get; set; }
+        public long LocalUpdatedUnix { get; set; }
 
         public event PropertyChangedEventHandler PropertyChanged;
 
@@ -118,6 +121,7 @@ namespace SilverPalaceModManager
         public double WindowWidth { get; set; }
         public double WindowHeight { get; set; }
         public string NexusApiKey { get; set; }
+        public bool PendingUpdate { get; set; }
 
         public AppState()
         {
@@ -128,6 +132,7 @@ namespace SilverPalaceModManager
             WindowWidth = 1380;
             WindowHeight = 846;
             NexusApiKey = "";
+            PendingUpdate = false;
         }
     }
 
@@ -139,6 +144,7 @@ namespace SilverPalaceModManager
         public string Version { get; set; }
         public string Url { get; set; }
         public long SizeBytes { get; set; }
+        public long AddedUnix { get; set; }
     }
 
     public class ApplyResult

@@ -136,6 +136,8 @@ namespace SilverPalaceModManager
             {
                 try
                 {
+                    // 跳过更新过程使用的临时文件夹
+                    if (Path.GetFileName(dir).StartsWith(".", StringComparison.Ordinal)) continue;
                     var item = BuildModItem(dir, st, ser);
                     item.IsEnabledMod = enabledSet.Contains(item.Name);
                     string aurora = AuroraModsPath(st.GameRoot);
@@ -153,9 +155,13 @@ namespace SilverPalaceModManager
             var item = new ModItem();
             item.Name = name;
             item.Dir = dir;
+            item.LocalUpdatedUnix = 0;
+            try { item.LocalUpdatedUnix = new DateTimeOffset(Directory.GetCreationTimeUtc(dir)).ToUnixTimeSeconds(); } catch { }
             item.Author = "";
             item.Version = "";
             item.Link = "";
+            item.Source = "";
+            item.SourceId = "";
 
             int dash = name.IndexOf('-');
             if (dash > 0)
@@ -182,6 +188,8 @@ namespace SilverPalaceModManager
                     {
                         item.Author = GetStr(obj, "Author");
                         item.Version = GetStr(obj, "Version");
+                        item.Source = NormalizeSource(GetStr(obj, "Source"));
+                        item.SourceId = GetStr(obj, "SourceId").Trim();
                         jsonDesc = GetStr(obj, "Description");
                         object optObj;
                         if (obj.TryGetValue("Optionals", out optObj) && optObj is Dictionary<string, object>)
@@ -193,6 +201,26 @@ namespace SilverPalaceModManager
                     }
                 }
                 catch { }
+            }
+
+            // 优先从 mod.json 的 Source / SourceId 识别；旧 Mod 没有这两个字段时，
+            // 再从 Optionals 的 Support Link（如 gamebanana.com/mods/757199）推断来源。
+            if (string.IsNullOrEmpty(item.SourceId) || string.IsNullOrEmpty(item.Source))
+            {
+                string inferredSource;
+                string inferredId;
+                if (InferSourceFromLink(item.Link, out inferredSource, out inferredId))
+                {
+                    if (string.IsNullOrEmpty(item.Source)) item.Source = inferredSource;
+                    if (string.IsNullOrEmpty(item.SourceId)) item.SourceId = inferredId;
+                }
+            }
+            if (string.IsNullOrEmpty(item.Link) && !string.IsNullOrEmpty(item.SourceId))
+            {
+                if (item.Source == "GameBanana")
+                    item.Link = "https://gamebanana.com/mods/" + item.SourceId;
+                else if (item.Source == "Nexus")
+                    item.Link = "https://www.nexusmods.com/silverpalace/mods/" + item.SourceId;
             }
 
             // 统计文件
@@ -302,6 +330,41 @@ namespace SilverPalaceModManager
             object v;
             if (d.TryGetValue(key, out v) && v != null) return v.ToString();
             return "";
+        }
+
+        private static string NormalizeSource(string source)
+        {
+            if (string.IsNullOrWhiteSpace(source)) return "";
+            string s = source.Trim().ToLowerInvariant();
+            if (s.Contains("nexus")) return "Nexus";
+            if (s.Contains("gamebanana") || s == "gb") return "GameBanana";
+            return "";
+        }
+
+        private static bool InferSourceFromLink(string link, out string source, out string id)
+        {
+            source = "";
+            id = "";
+            if (string.IsNullOrWhiteSpace(link)) return false;
+            try
+            {
+                Match m = Regex.Match(link, @"(?i)gamebanana\.com/(?:mods|dl)/(\d+)");
+                if (m.Success)
+                {
+                    source = "GameBanana";
+                    id = m.Groups[1].Value;
+                    return true;
+                }
+                m = Regex.Match(link, @"(?i)nexusmods\.com/(?:silverpalace|silver-palace)/mods/(\d+)");
+                if (m.Success)
+                {
+                    source = "Nexus";
+                    id = m.Groups[1].Value;
+                    return true;
+                }
+            }
+            catch { }
+            return false;
         }
 
         private static string BuildDescription(string dir, ModItem item, string jsonDesc)
@@ -584,7 +647,8 @@ namespace SilverPalaceModManager
         /// <summary>解压压缩包并作为一个 Mod 导入 Mod 库，返回实际文件夹名。支持 zip / 7z / rar。</summary>
         public static string ImportArchiveAsMod(AppState st, string archivePath, string desiredName,
             string author, string version, string link, string description, string source, string sourceId,
-            byte[] previewBytes, bool allowOverwrite, List<string> added)
+            byte[] previewBytes, bool allowOverwrite, List<string> added,
+            long sourceUpdatedUnix = 0, string sourceFileId = null, string sourceFileName = null)
         {
             if (string.IsNullOrEmpty(archivePath) || !File.Exists(archivePath))
                 throw new Exception("找不到压缩包：" + archivePath);
@@ -626,7 +690,8 @@ namespace SilverPalaceModManager
                 CopyDirectory(contentRoot, dest);
                 finalName = name;
 
-                WriteModMetadata(st, dest, author, version, link, description, source, sourceId);
+                WriteModMetadata(st, dest, author, version, link, description, source, sourceId, false,
+                    sourceUpdatedUnix, sourceFileId, sourceFileName);
                 if (previewBytes != null && previewBytes.Length > 0 && FindPreviewFile(dest) == null)
                 {
                     try { File.WriteAllBytes(Path.Combine(dest, "preview.jpg"), previewBytes); } catch { }
@@ -637,6 +702,84 @@ namespace SilverPalaceModManager
             finally
             {
                 try { DeleteEntry(tmp); } catch { }
+            }
+        }
+
+        /// <summary>
+        /// 用新压缩包覆盖更新 Mod 库中已经存在的 Mod，保留文件夹名（从而保留启用状态）。
+        /// 先解压到临时目录并写好元数据，再整体替换旧文件夹；替换失败会自动还原旧版本。
+        /// </summary>
+        public static string UpdateModFromArchive(AppState st, string archivePath, string folderName,
+            string author, string version, string link, string description, string source, string sourceId,
+            byte[] previewBytes, long sourceUpdatedUnix, string sourceFileId, string sourceFileName)
+        {
+            if (string.IsNullOrEmpty(archivePath) || !File.Exists(archivePath))
+                throw new Exception("找不到压缩包：" + archivePath);
+            if (string.IsNullOrWhiteSpace(folderName))
+                throw new Exception("缺少要更新的 Mod 文件夹名。");
+            Directory.CreateDirectory(st.LibraryDir);
+            string dest = Path.Combine(st.LibraryDir, folderName);
+            if (!Directory.Exists(dest))
+                throw new Exception("Mod 库中找不到要更新的文件夹：" + folderName);
+
+            string id = Guid.NewGuid().ToString("N");
+            string tmp = Path.Combine(Path.GetTempPath(), "SPMM_update_" + id);
+            string tmpRoot = Path.Combine(st.LibraryDir, ".spmm_update_tmp");
+            string stage = Path.Combine(tmpRoot, "stage_" + id);
+            string backup = Path.Combine(tmpRoot, "backup_" + id);
+            try
+            {
+                Directory.CreateDirectory(tmp);
+                Directory.CreateDirectory(tmpRoot);
+                string archiveExt = Path.GetExtension(archivePath).ToLowerInvariant();
+                if (IsArchiveExt(archiveExt)) ExtractArchiveTo(archivePath, tmp);
+                else File.Copy(archivePath, Path.Combine(tmp, Path.GetFileName(archivePath)), true);
+
+                string[] files = Directory.GetFiles(tmp);
+                string[] dirs = Directory.GetDirectories(tmp);
+                string contentRoot = (files.Length == 0 && dirs.Length == 1) ? dirs[0] : tmp;
+
+                string oldPreview = FindPreviewFile(dest);
+                CopyDirectory(contentRoot, stage);
+                WriteModMetadata(st, stage, author, version, link, description, source, sourceId, true,
+                    sourceUpdatedUnix, sourceFileId, sourceFileName);
+
+                if (FindPreviewFile(stage) == null)
+                {
+                    if (previewBytes != null && previewBytes.Length > 0)
+                    {
+                        try { File.WriteAllBytes(Path.Combine(stage, "preview.jpg"), previewBytes); } catch { }
+                    }
+                    else if (oldPreview != null && File.Exists(oldPreview))
+                    {
+                        try { File.Copy(oldPreview, Path.Combine(stage, Path.GetFileName(oldPreview)), true); } catch { }
+                    }
+                }
+
+                Directory.Move(dest, backup);
+                try
+                {
+                    Directory.Move(stage, dest);
+                }
+                catch
+                {
+                    try { if (Directory.Exists(dest)) DeleteEntry(dest); } catch { }
+                    try { if (Directory.Exists(backup)) Directory.Move(backup, dest); } catch { }
+                    throw;
+                }
+                try { DeleteEntry(backup); } catch { }
+                return folderName;
+            }
+            finally
+            {
+                try { if (Directory.Exists(tmp)) DeleteEntry(tmp); } catch { }
+                try { if (Directory.Exists(stage)) DeleteEntry(stage); } catch { }
+                try
+                {
+                    if (Directory.Exists(tmpRoot) && Directory.GetFileSystemEntries(tmpRoot).Length == 0)
+                        Directory.Delete(tmpRoot);
+                }
+                catch { }
             }
         }
 
@@ -657,10 +800,12 @@ namespace SilverPalaceModManager
         }
 
         private static void WriteModMetadata(AppState st, string dest, string author, string version,
-            string link, string description, string source, string sourceId)
+            string link, string description, string source, string sourceId, bool replaceFields,
+            long sourceUpdatedUnix, string sourceFileId, string sourceFileName)
         {
             if (string.IsNullOrEmpty(source) && string.IsNullOrEmpty(author) && string.IsNullOrEmpty(version)
-                && string.IsNullOrEmpty(link) && string.IsNullOrEmpty(description))
+                && string.IsNullOrEmpty(link) && string.IsNullOrEmpty(description)
+                && sourceUpdatedUnix <= 0 && string.IsNullOrEmpty(sourceFileId))
                 return;
             string jsonPath = Path.Combine(dest, "mod.json");
             var ser = new JavaScriptSerializer();
@@ -671,17 +816,28 @@ namespace SilverPalaceModManager
                 catch { obj = null; }
             }
             if (obj == null) obj = new Dictionary<string, object>();
-            SetIfEmpty(obj, "Author", author);
-            SetIfEmpty(obj, "Version", version);
+            SetMeta(obj, "Author", author, replaceFields);
+            SetMeta(obj, "Version", version, replaceFields);
             object optObj;
             Dictionary<string, object> opt = null;
             if (obj.TryGetValue("Optionals", out optObj)) opt = optObj as Dictionary<string, object>;
             if (opt == null) { opt = new Dictionary<string, object>(); obj["Optionals"] = opt; }
-            SetIfEmpty(opt, "Support Link", link);
-            SetIfEmpty(obj, "Description", description);
+            SetMeta(opt, "Support Link", link, replaceFields);
+            SetMeta(obj, "Description", description, replaceFields);
             if (!string.IsNullOrEmpty(source)) obj["Source"] = source;
             if (!string.IsNullOrEmpty(sourceId)) obj["SourceId"] = sourceId;
+            if (sourceUpdatedUnix > 0) obj["SourceUpdated"] = sourceUpdatedUnix;
+            if (!string.IsNullOrEmpty(sourceFileId)) obj["SourceFileId"] = sourceFileId;
+            if (!string.IsNullOrEmpty(sourceFileName)) obj["SourceFileName"] = sourceFileName;
             try { File.WriteAllText(jsonPath, ser.Serialize(obj), new UTF8Encoding(false)); } catch { }
+        }
+
+        private static void SetMeta(Dictionary<string, object> d, string key, string val, bool replace)
+        {
+            if (string.IsNullOrWhiteSpace(val)) return;
+            object cur;
+            bool exists = d.TryGetValue(key, out cur) && cur != null && !string.IsNullOrWhiteSpace(cur.ToString());
+            if (!exists || replace) d[key] = val;
         }
 
         private static void SetIfEmpty(Dictionary<string, object> d, string key, string val)

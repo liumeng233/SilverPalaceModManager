@@ -8,8 +8,10 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
+using System.Windows.Media;
 
 namespace SilverPalaceModManager
 {
@@ -33,6 +35,8 @@ namespace SilverPalaceModManager
         public string Version { get; set; }
         public string ProfileUrl { get; set; }
         public string ThumbUrl { get; set; }
+        public ImageSource ThumbImage { get; set; }
+        public string LocalPreviewPath { get; set; }
         public string PreviewUrl { get; set; }
         public string Summary { get; set; }
         public string Description { get; set; }
@@ -46,11 +50,22 @@ namespace SilverPalaceModManager
         public bool DetailLoaded { get; set; }
         public bool FilesLoaded { get; set; }
         public bool IsAdult { get; set; }
+        public bool IsUpdateItem { get; set; }
+        public string InstalledVersion { get; set; }
+        public string ModDir { get; set; }
+        public bool CanUpdate { get; set; }
+        public string UpdateStatus { get; set; }
+        public string UpdateNote { get; set; }
+        public long UpdatedUnix { get; set; }
         public List<DownloadFile> Files { get; set; }
 
         public OnlineMod()
         {
             Files = new List<DownloadFile>();
+            InstalledVersion = "";
+            ModDir = "";
+            UpdateStatus = "";
+            UpdateNote = "";
         }
 
         public event PropertyChangedEventHandler PropertyChanged;
@@ -203,9 +218,17 @@ namespace SilverPalaceModManager
                 if (!string.IsNullOrWhiteSpace(cn)) mod.Category = cn;
             }
             string ver = Str(root, "_sVersion");
-            if (!string.IsNullOrWhiteSpace(ver)) mod.Version = ver;
+            // 更新检查需要严格使用来源站返回的版本（即使为空，也不能沿用本地旧版本号）
+            if (!string.IsNullOrWhiteSpace(ver) || mod.IsUpdateItem) mod.Version = ver;
             string prof = Str(root, "_sProfileUrl");
             if (!string.IsNullOrWhiteSpace(prof)) mod.ProfileUrl = prof;
+            long updatedTs = Num(root, "_tsDateUpdated", 0);
+            if (updatedTs <= 0) updatedTs = Num(root, "_tsDateModified", 0);
+            if (updatedTs > 0)
+            {
+                mod.UpdatedUnix = updatedTs;
+                mod.DateText = FormatUnix(updatedTs);
+            }
             mod.Downloads = Num(root, "_nDownloadCount", mod.Downloads);
             mod.Likes = Num(root, "_nLikeCount", mod.Likes);
             mod.Views = Num(root, "_nViewCount", mod.Views);
@@ -246,6 +269,7 @@ namespace SilverPalaceModManager
                     df.Version = fv;
                     df.Url = dl;
                     df.SizeBytes = size;
+                    df.AddedUnix = fts;
                     df.DisplayText = fn + " · " + ModService.FormatSize(size)
                         + (string.IsNullOrEmpty(fv) ? "" : " · v" + fv)
                         + (fts > 0 ? " · " + FormatUnix(fts) : "");
@@ -387,6 +411,8 @@ namespace SilverPalaceModManager
                         df.FileName = string.IsNullOrWhiteSpace(fn) ? name : fn;
                         df.Version = ver;
                         df.SizeBytes = size;
+                        df.AddedUnix = Num(f, "uploaded_timestamp", 0);
+                        if (df.AddedUnix <= 0) df.AddedUnix = Num(f, "date_added", 0);
                         df.Url = "";
                         df.DisplayText = name + " · " + ModService.FormatSize(size)
                             + (string.IsNullOrEmpty(ver) ? "" : " · v" + ver)
@@ -397,6 +423,373 @@ namespace SilverPalaceModManager
             }
             mod.Files = files;
             mod.FilesLoaded = true;
+        }
+
+        public static async Task<OnlineMod> FetchNexusModAsync(string apiKey, string modId)
+        {
+            if (string.IsNullOrWhiteSpace(apiKey)) throw new NexusAuthException("尚未填写 Nexus Mods API Key");
+            if (string.IsNullOrWhiteSpace(modId)) throw new Exception("缺少 Nexus Mods Mod 编号");
+            string url = "https://api.nexusmods.com/v1/games/" + NexusDomain + "/mods/" + modId + ".json";
+            string json = await GetStringWithApiKeyAsync(url, apiKey).ConfigureAwait(false);
+            var r = AsObj(ParseJson(json));
+            if (r == null) throw new Exception("Nexus Mods 返回了无法识别的数据");
+            var m = ParseNexusRecord(r);
+            long updated = Num(r, "updated_timestamp", 0);
+            if (updated > 0)
+            {
+                m.UpdatedUnix = updated;
+                m.DateText = FormatUnix(updated);
+            }
+            return m;
+        }
+
+        // ============================================================== 可更新 Mod
+        public static async Task<List<OnlineMod>> CheckUpdatesAsync(List<ModItem> mods, string nexusApiKey,
+            Action<int, int, string> progress)
+        {
+            var src = mods ?? new List<ModItem>();
+            var results = new OnlineMod[src.Count];
+            int done = 0;
+            using (var sem = new SemaphoreSlim(4))
+            {
+                var tasks = new List<Task>();
+                for (int i = 0; i < src.Count; i++)
+                {
+                    int idx = i;
+                    ModItem local = src[i];
+                    tasks.Add(Task.Run(async () =>
+                    {
+                        await sem.WaitAsync().ConfigureAwait(false);
+                        try
+                        {
+                            try { results[idx] = await CheckOneUpdateAsync(local, nexusApiKey).ConfigureAwait(false); }
+                            catch (Exception ex) { results[idx] = BuildFailedUpdateItem(local, ex.Message); }
+                        }
+                        finally
+                        {
+                            sem.Release();
+                        }
+                        int d = Interlocked.Increment(ref done);
+                        if (progress != null)
+                        {
+                            try { progress(d, src.Count, local.Name); } catch { }
+                        }
+                    }));
+                }
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+            }
+            var list = new List<OnlineMod>();
+            foreach (var r in results) if (r != null) list.Add(r);
+            return list;
+        }
+
+        private static OnlineMod BuildUpdateItemBase(ModItem local)
+        {
+            var item = new OnlineMod();
+            item.IsUpdateItem = true;
+            item.Name = local.Name ?? "";
+            item.ModDir = local.Dir ?? "";
+            item.InstalledVersion = local.Version ?? "";
+            item.Author = local.Author ?? "";
+            item.Source = local.Source ?? "";
+            item.Id = local.SourceId ?? "";
+            item.ProfileUrl = local.Link ?? "";
+            item.Description = local.Description ?? "";
+            item.Summary = local.Description ?? "";
+            item.Version = "";
+            item.DateText = "";
+            item.UpdatedUnix = 0;
+            item.CanUpdate = false;
+            item.UpdateStatus = "无法检查";
+            item.UpdateNote = "";
+            item.LocalPreviewPath = local.PreviewPath ?? "";
+            // 不把本地文件 URI 绑定到列表图片：WPF 会保持文件句柄，导致更新时无法移动旧 Mod 文件夹。
+            item.ThumbUrl = "";
+            try { item.ThumbImage = ModService.LoadBitmap(item.LocalPreviewPath, 200); } catch { }
+            item.PreviewUrl = "";
+            item.DetailLoaded = true;
+            item.FilesLoaded = true;
+            return item;
+        }
+
+        private static OnlineMod BuildFailedUpdateItem(ModItem local, string message)
+        {
+            var item = BuildUpdateItemBase(local);
+            item.UpdateStatus = "检查失败";
+            item.UpdateNote = "检查更新失败：" + (message ?? "未知错误");
+            FillUpdateLines(item, local.Version);
+            return item;
+        }
+
+        private static async Task<OnlineMod> CheckOneUpdateAsync(ModItem local, string nexusApiKey)
+        {
+            var item = BuildUpdateItemBase(local);
+            if (string.IsNullOrWhiteSpace(item.Id))
+            {
+                item.UpdateStatus = "缺少来源信息";
+                item.UpdateNote = "这个 Mod 的 mod.json 里没有来源链接或 SourceId，无法确定它在哪个网页发布，因此不能自动检查更新。你可以手动下载新版本后覆盖导入。";
+                FillUpdateLines(item, local.Version);
+                return item;
+            }
+
+            if (item.Source == "GameBanana")
+            {
+                item.ProfileUrl = "https://gamebanana.com/mods/" + item.Id;
+                await LoadGameBananaDetailAsync(item).ConfigureAwait(false);
+                item.Name = local.Name; // 保留 Mod 库中的文件夹名
+                if (string.IsNullOrWhiteSpace(item.ProfileUrl))
+                    item.ProfileUrl = "https://gamebanana.com/mods/" + item.Id;
+                string latest = item.Version ?? "";
+                if (string.IsNullOrWhiteSpace(latest)) latest = MaxFileVersion(item.Files);
+                item.Files = OrderFilesForUpdate(item.Files);
+                if (item.UpdatedUnix <= 0) item.UpdatedUnix = MaxFileAddedUnix(item.Files);
+                ApplyVersionComparison(item, local.Version, latest, item.Files.Count > 0, "GameBanana", local.LocalUpdatedUnix);
+                return item;
+            }
+
+            if (item.Source == "Nexus")
+            {
+                item.ProfileUrl = "https://www.nexusmods.com/silverpalace/mods/" + item.Id;
+                if (string.IsNullOrWhiteSpace(nexusApiKey))
+                {
+                    item.UpdateStatus = "需要 Nexus API Key";
+                    item.UpdateNote = "该 Mod 来自 Nexus Mods。请先在「在线获取 Mod」→「Nexus Mods」页填写并保存 Personal API Key，然后再回来检查更新。";
+                    FillUpdateLines(item, local.Version);
+                    return item;
+                }
+                var remote = await FetchNexusModAsync(nexusApiKey, item.Id).ConfigureAwait(false);
+                item.Name = local.Name;
+                item.Author = string.IsNullOrWhiteSpace(remote.Author) ? local.Author : remote.Author;
+                item.Category = remote.Category ?? "";
+                item.Version = remote.Version ?? "";
+                item.ProfileUrl = string.IsNullOrWhiteSpace(remote.ProfileUrl)
+                    ? "https://www.nexusmods.com/silverpalace/mods/" + item.Id : remote.ProfileUrl;
+                item.PreviewUrl = remote.PreviewUrl ?? "";
+                if (!string.IsNullOrWhiteSpace(remote.ThumbUrl)) item.ThumbUrl = remote.ThumbUrl;
+                item.Description = remote.Description ?? "";
+                item.Summary = remote.Summary ?? "";
+                item.Downloads = remote.Downloads;
+                item.Likes = remote.Likes;
+                item.DateText = remote.DateText ?? "";
+                item.UpdatedUnix = remote.UpdatedUnix;
+                try { await LoadNexusFilesAsync(nexusApiKey, item).ConfigureAwait(false); }
+                catch { item.Files = new List<DownloadFile>(); }
+                string latest = item.Version ?? "";
+                if (string.IsNullOrWhiteSpace(latest)) latest = MaxFileVersion(item.Files);
+                item.Files = OrderFilesForUpdate(item.Files);
+                if (item.UpdatedUnix <= 0) item.UpdatedUnix = MaxFileAddedUnix(item.Files);
+                ApplyVersionComparison(item, local.Version, latest, item.Files.Count > 0, "Nexus Mods", local.LocalUpdatedUnix);
+                return item;
+            }
+
+            item.UpdateStatus = "未知来源";
+            item.UpdateNote = "无法识别这个 Mod 的来源类型（" + (local.Source ?? "") + "），因此不能自动检查更新。";
+            FillUpdateLines(item, local.Version);
+            return item;
+        }
+
+        private static void ApplyVersionComparison(OnlineMod item, string installed, string latest,
+            bool hasFiles, string sourceLabel, long localUpdatedUnix)
+        {
+            installed = installed ?? "";
+            latest = latest ?? "";
+            item.InstalledVersion = installed;
+            item.Version = latest;
+            if (!hasFiles)
+            {
+                item.CanUpdate = false;
+                item.UpdateStatus = "来源没有可下载文件";
+                item.UpdateNote = "来源页面当前没有可下载的文件，暂时无法更新。";
+            }
+            else if (!string.IsNullOrWhiteSpace(latest) && !string.IsNullOrWhiteSpace(installed))
+            {
+                int cmp = CompareVersions(latest, installed);
+                if (cmp > 0)
+                {
+                    item.CanUpdate = true;
+                    item.UpdateStatus = "可更新";
+                    item.UpdateNote = "来源版本 v" + latest + " 比已安装的 v" + installed + " 新，可直接下载并覆盖更新。";
+                }
+                else if (cmp == 0)
+                {
+                    item.CanUpdate = false;
+                    item.UpdateStatus = "已是最新";
+                    item.UpdateNote = "已安装版本与来源版本一致（v" + installed + "）。";
+                }
+                else
+                {
+                    item.CanUpdate = false;
+                    item.UpdateStatus = "已是最新";
+                    item.UpdateNote = "本地版本 v" + installed + " 不低于来源版本 v" + latest + "，无需更新。";
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(latest))
+            {
+                item.CanUpdate = true;
+                item.UpdateStatus = "可更新";
+                item.UpdateNote = "本地版本未知，来源版本为 v" + latest + "，可重新下载并覆盖当前 Mod。";
+            }
+            else
+            {
+                // 来源没有填写版本号：按来源文件更新时间与本地导入时间判断，
+                // 时间都拿不到时才退回到“版本未知，允许手动重新下载覆盖”。
+                bool remoteKnown = item.UpdatedUnix > 0;
+                bool localKnown = localUpdatedUnix > 0;
+                if (remoteKnown && localKnown && item.UpdatedUnix > localUpdatedUnix + 120)
+                {
+                    item.CanUpdate = true;
+                    item.UpdateStatus = "可更新";
+                    item.UpdateNote = "来源没有标版本号，但来源文件更新于 " + FormatUnix(item.UpdatedUnix)
+                        + "，晚于本地导入时间 " + FormatUnix(localUpdatedUnix)
+                        + "，可能已有新版本，可直接下载并覆盖更新。";
+                }
+                else if (remoteKnown && localKnown)
+                {
+                    item.CanUpdate = false;
+                    item.UpdateStatus = "已是最新";
+                    item.UpdateNote = "来源没有标版本号；按更新时间判断，来源最后更新于 " + FormatUnix(item.UpdatedUnix)
+                        + "，不晚于本地导入时间 " + FormatUnix(localUpdatedUnix) + "，本地已是当前版本。";
+                }
+                else
+                {
+                    item.CanUpdate = true;
+                    item.UpdateStatus = "版本未知";
+                    item.UpdateNote = "来源没有提供版本号，无法自动比较；如来源已有更新，可点「更新此 Mod」重新下载并覆盖。";
+                }
+            }
+
+            item.AuthorLine = "已安装 " + VersionText(installed) + " · 来源 " + sourceLabel;
+            item.MetaLine = "已安装 " + VersionText(installed) + " → 来源最新 " + VersionText(latest)
+                + (string.IsNullOrWhiteSpace(item.DateText) ? "" : " · 更新 " + item.DateText);
+            item.StatsLine = item.UpdateStatus
+                + (item.CanUpdate ? " · 可更新到 " + (string.IsNullOrWhiteSpace(latest) ? "新版本" : VersionText(latest)) : "");
+            item.DetailLoaded = true;
+            item.FilesLoaded = true;
+            item.Raise("AuthorLine");
+            item.Raise("MetaLine");
+            item.Raise("StatsLine");
+            item.Raise("ThumbUrl");
+        }
+
+        private static void FillUpdateLines(OnlineMod item, string installed)
+        {
+            item.InstalledVersion = installed ?? "";
+            item.AuthorLine = "已安装 " + VersionText(item.InstalledVersion)
+                + " · 来源 " + (string.IsNullOrWhiteSpace(item.Source) ? "未知" : item.Source);
+            item.MetaLine = "已安装 " + VersionText(item.InstalledVersion) + " → 来源最新 未知";
+            item.StatsLine = item.UpdateStatus;
+        }
+
+        public static string VersionText(string version)
+        {
+            if (string.IsNullOrWhiteSpace(version)) return "未知";
+            string v = version.Trim();
+            if (v.StartsWith("v", StringComparison.OrdinalIgnoreCase)) return v;
+            return "v" + v;
+        }
+
+        public static int CompareVersions(string a, string b)
+        {
+            if (string.IsNullOrWhiteSpace(a) && string.IsNullOrWhiteSpace(b)) return 0;
+            if (string.IsNullOrWhiteSpace(a)) return -1;
+            if (string.IsNullOrWhiteSpace(b)) return 1;
+            string[] pa = SplitVersion(a);
+            string[] pb = SplitVersion(b);
+            int n = Math.Max(pa.Length, pb.Length);
+            for (int i = 0; i < n; i++)
+            {
+                string x = i < pa.Length ? pa[i] : "0";
+                string y = i < pb.Length ? pb[i] : "0";
+                long nx, ny;
+                bool xn = long.TryParse(x, out nx);
+                bool yn = long.TryParse(y, out ny);
+                if (xn && yn)
+                {
+                    if (nx != ny) return nx < ny ? -1 : 1;
+                }
+                else
+                {
+                    int c = string.Compare(x, y, StringComparison.OrdinalIgnoreCase);
+                    if (c != 0) return c < 0 ? -1 : 1;
+                }
+            }
+            return 0;
+        }
+
+        private static string[] SplitVersion(string s)
+        {
+            s = (s ?? "").Trim().TrimStart('v', 'V');
+            var parts = new List<string>();
+            var sb = new StringBuilder();
+            foreach (char ch in s)
+            {
+                if (char.IsLetterOrDigit(ch)) sb.Append(ch);
+                else if (sb.Length > 0) { parts.Add(sb.ToString()); sb.Length = 0; }
+            }
+            if (sb.Length > 0) parts.Add(sb.ToString());
+            return parts.ToArray();
+        }
+
+        private static string MaxFileVersion(List<DownloadFile> files)
+        {
+            string best = "";
+            if (files == null) return best;
+            foreach (var f in files)
+            {
+                if (f == null || string.IsNullOrWhiteSpace(f.Version)) continue;
+                if (string.IsNullOrEmpty(best) || CompareVersions(f.Version, best) > 0) best = f.Version;
+            }
+            return best;
+        }
+
+        private static long MaxFileAddedUnix(List<DownloadFile> files)
+        {
+            long best = 0;
+            if (files == null) return best;
+            foreach (var f in files)
+                if (f != null && f.AddedUnix > best) best = f.AddedUnix;
+            return best;
+        }
+
+        private static List<DownloadFile> OrderFilesForUpdate(List<DownloadFile> files)
+        {
+            if (files == null) return new List<DownloadFile>();
+            var indexed = new List<KeyValuePair<int, DownloadFile>>();
+            for (int i = 0; i < files.Count; i++) indexed.Add(new KeyValuePair<int, DownloadFile>(i, files[i]));
+            indexed.Sort((a, b) =>
+            {
+                int sa = UpdateFileScore(a.Value);
+                int sb = UpdateFileScore(b.Value);
+                if (sa != sb) return sb.CompareTo(sa);
+                return a.Key.CompareTo(b.Key);
+            });
+            var list = new List<DownloadFile>();
+            foreach (var kv in indexed) list.Add(kv.Value);
+            return list;
+        }
+
+        private static int UpdateFileScore(DownloadFile f)
+        {
+            string n = (((f != null ? f.FileName : "") ?? "") + " " + ((f != null ? f.DisplayText : "") ?? "")).ToLowerInvariant();
+            int score = 0;
+            if (n.Contains("android") || n.Contains("apk") || n.Contains("ios") || n.Contains("iphone")
+                || n.Contains("macos") || n.Contains("mac_") || n.Contains("mac "))
+                score -= 10;
+            if (n.Contains("windows") || n.Contains("win64") || n.Contains("win_") || n.Contains("_win")
+                || n.Contains("win32") || n.Contains("pc"))
+                score += 5;
+            return score;
+        }
+
+        private static string ToFileUri(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return "";
+            try
+            {
+                if (path.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return path;
+                return new Uri(Path.GetFullPath(path)).AbsoluteUri;
+            }
+            catch { return ""; }
         }
 
         public static async Task<string> GetNexusDownloadUrlAsync(string apiKey, string modId, string fileId)

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="白银之城 Mod 管理器" Width="1380" Height="846" MinWidth="1120" MinHeight="700"
+        Title="白银之城 Mod 管理器" Width="1380" Height="846" MinWidth="1280" MinHeight="700"
         Background="#0E1118" WindowStartupLocation="CenterScreen"
         FontFamily="Microsoft YaHei UI, Microsoft YaHei, Segoe UI" Foreground="#F3F5FA"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
@@ -322,11 +322,11 @@
 
         <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
           <TextBlock Text="白银之城 · Mod 管理器" FontSize="16" FontWeight="SemiBold" Foreground="#F5F7FB"/>
-          <TextBlock Text="SILVER PALACE  MOD  MANAGER  ·  v1.0" FontSize="8.5" Foreground="#B79A5B" Margin="1,3,0,0"/>
+          <TextBlock Text="SILVER PALACE  MOD  MANAGER  ·  v1.1" FontSize="8.5" Foreground="#B79A5B" Margin="1,3,0,0"/>
         </StackPanel>
 
         <!-- 搜索框 -->
-        <Border Grid.Column="2" Width="250" Height="38" CornerRadius="19" Background="#111622" BorderBrush="#2A3347" BorderThickness="1" HorizontalAlignment="Left" Margin="34,0,0,0" VerticalAlignment="Center">
+        <Border Grid.Column="2" Width="220" Height="38" CornerRadius="19" Background="#111622" BorderBrush="#2A3347" BorderThickness="1" HorizontalAlignment="Left" Margin="24,0,0,0" VerticalAlignment="Center">
           <Grid Margin="14,0,10,0">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto"/>
@@ -346,6 +346,12 @@
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="&#xE753;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0"/>
               <TextBlock Text="在线获取 Mod" VerticalAlignment="Center" FontSize="12.5"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="BtnUpdates" Style="{StaticResource SecondaryButtonStyle}" Height="38" Padding="12,0" Margin="0,0,8,0" ToolTip="可更新 Mod：检查已拥有的 Mod 是否有新版本，并直接下载覆盖更新">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE895;" FontFamily="Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0"/>
+              <TextBlock Text="可更新 Mod" VerticalAlignment="Center" FontSize="12.5"/>
             </StackPanel>
           </Button>
           <Button x:Name="BtnImport" Style="{StaticResource SecondaryButtonStyle}" Height="38" Padding="12,0" ToolTip="把 Mod 文件夹或 zip / 7z / rar 压缩包导入到 Mod 库（也可直接拖拽到窗口）">

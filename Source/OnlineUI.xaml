@@ -267,13 +267,14 @@
               <TextBlock Text="SP" Foreground="#1A1305" FontWeight="Bold" FontStyle="Italic" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-              <TextBlock Text="在线获取 Mod" FontSize="15.5" FontWeight="SemiBold" Foreground="#F5F7FB"/>
-              <TextBlock Text="从 GameBanana / Nexus Mods 搜索《白银之城》Mod，一键下载并导入 Mod 库" FontSize="10.5" Foreground="#8D9AB1" Margin="0,2,0,0"/>
+              <TextBlock x:Name="HeaderTitle" Text="在线获取 Mod" FontSize="15.5" FontWeight="SemiBold" Foreground="#F5F7FB"/>
+              <TextBlock x:Name="HeaderSubtitle" Text="从 GameBanana / Nexus Mods 搜索《白银之城》Mod，一键下载并导入 Mod 库" FontSize="10.5" Foreground="#8D9AB1" Margin="0,2,0,0"/>
             </StackPanel>
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
             <RadioButton x:Name="TabGameBanana" Style="{StaticResource SourceTab}" GroupName="Src" Content="GameBanana" IsChecked="True"/>
             <RadioButton x:Name="TabNexus" Style="{StaticResource SourceTab}" GroupName="Src" Content="Nexus Mods"/>
+            <RadioButton x:Name="TabUpdates" Style="{StaticResource SourceTab}" GroupName="Src" Content="可更新 Mod" ToolTip="检查已拥有的 Mod 是否有新版本，并直接下载更新"/>
           </StackPanel>
           <Button x:Name="BtnClose" Grid.Column="2" Style="{StaticResource WinBtn}" Content="&#xE8BB;" ToolTip="关闭"/>
         </Grid>
@@ -351,7 +352,10 @@
                         <ColumnDefinition Width="*"/>
                       </Grid.ColumnDefinitions>
                       <Border Grid.Column="0" Width="112" Height="68" CornerRadius="8" Background="#0A0F18" ClipToBounds="True" VerticalAlignment="Center">
-                        <Image Source="{Binding ThumbUrl}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <Grid>
+                          <Image Source="{Binding ThumbUrl}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                          <Image Source="{Binding ThumbImage}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Grid>
                       </Border>
                       <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="#F1F4FA" TextTrimming="CharacterEllipsis"/>

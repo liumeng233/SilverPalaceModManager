@@ -2,7 +2,7 @@
 
 《白银之城》（Silver Palace）的 Windows 桌面 Mod 管理器。用 C# / WPF 编写，单文件 exe，无需安装。
 
-> 管理 Mod 库 → 一键启用/停用 → 应用更改时只把已启用的 Mod 复制到游戏 `AuroraMods` 目录；支持预览外观图、在 GameBanana / Nexus Mods 搜索并下载 Mod，以及把英文简介机器翻译成中文。
+> 管理 Mod 库 → 一键启用/停用 → 应用更改时只把已启用的 Mod 复制到游戏 `AuroraMods` 目录；支持预览外观图、在 GameBanana / Nexus Mods 搜索并下载 Mod、检查并直接覆盖更新已拥有的 Mod，以及把英文简介机器翻译成中文。
 
 ![主界面](docs/screenshots/main.jpg)
 
@@ -41,13 +41,18 @@
   - **GameBanana**：直接列出《白银之城》Mod（约 197 个），支持最多下载 / 最新发布 / 最近更新 / 最多点赞 / 最多浏览 / 名称排序，本地即时搜索筛选，查看大图、简介、文件列表，一键下载并自动解压 zip / 7z / rar 导入 Mod 库。
   - **Nexus Mods**：填写自己的 Personal API Key（保存在本机 `config.json`）后可在管理器内浏览热门 / 最新 / 最近更新列表与文件列表。免费账号无法 API 直链下载时，会打开 Mod 页面供手动下载，再用「导入本地压缩包」导入；Premium 账号可尝试 API 直链。
 - **翻译简介**：在线 Mod 详情页提供「翻译简介」按钮，一键把英文简介机器翻译为中文，可随时切回原文并缓存译文；无需 API Key（需联网）。
+- **可更新 Mod**：
+  - 主界面顶栏新增「可更新 Mod」入口，自动根据 Mod 的来源信息（GameBanana / Nexus Mods）检查已安装版本与来源最新版本；默认只显示可更新项，取消勾选「仅显示可更新」可查看全部检查结果。
+  - 来源和本地都带有版本号时按版本号比较（`1.03` 与 `1.3`、`1.0` 与 `1.0.0` 视为等价）；来源未标版本号时，按来源文件更新时间与本地导入时间判断是否可能更新；旧 Mod 缺少来源信息时会提示无法自动检查。
+  - 在详情中点击「更新此 Mod」即可下载所选文件并覆盖 Mod 库中的原文件夹：保留原文件夹名、启用状态和旧预览图（新包没有预览图时）；更新已启用的 Mod 后，主界面会把它计入「待应用更改」，点击「应用更改」后才会写入 `AuroraMods`。
+  - Nexus Mods 来源仍需填写 API Key；免费账号不支持 API 直链下载时，请手动下载新版本后用「导入本地压缩包」覆盖导入。若同一条来源页面包含多个变体，更新会使用来源页面的最新文件覆盖当前文件夹，请先确认文件适用于当前变体。
 - **内容安全过滤与年龄确认**：默认隐藏第三方网站标记为成人 / 敏感（GameBanana 内容分级 warn / hide、Nexus `adult_content` 标记及明显成人关键词）的 Mod；勾选「显示 R18 / 成人内容」时必须先确认已年满 18 周岁，点「否」自动保持隐藏；每次启动默认保持隐藏，不写入配置。
 - **本地导入**：支持导入 Mod 文件夹，或 zip / 7z / rar 压缩包（也支持单个 `.pak` / `.dll` / `.asi` 文件）。
 - **其他**：F5 刷新、Ctrl+F 搜索、移除到回收站、自动检测游戏是否正在运行、日志与错误提示。
 
 ## 下载与使用
 
-1. 从本仓库的 **Releases** 下载 `SilverPalaceModManager-v1.0.zip` 并解压到任意目录（例如 `E:\SilverPalaceModManager`）。
+1. 从本仓库的 **Releases** 下载 `SilverPalaceModManager-v1.1.zip` 并解压到任意目录（例如 `E:\SilverPalaceModManager`）。
 2. 双击 `白银之城Mod管理器.exe`。
 3. 首次运行如未找到游戏目录，请确认游戏位于默认路径或编辑 `config.json` 中的 `GameRoot`：
    ```json
@@ -73,7 +78,7 @@
 
 ```text
 SilverPalaceModManager/
-├─ 白银之城Mod管理器.exe      可直接运行的 v1.0 程序
+├─ 白银之城Mod管理器.exe      可直接运行的 v1.1 程序
 ├─ 使用说明.txt              中文使用说明
 ├─ README.md / LICENSE / NOTICE
 ├─ docs/screenshots/         界面截图
