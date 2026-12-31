@@ -50,6 +50,7 @@ namespace SilverPalaceModManager
         private bool _onlyUpdates;
         private bool _uiWasUpdates;
         private bool _suppressAdultToggle;
+        private HashSet<string> _ownedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         private Border TopBar, NexusBar;
         private RadioButton TabGameBanana, TabNexus, TabUpdates;
@@ -567,6 +568,7 @@ namespace SilverPalaceModManager
             ResultList.ItemsSource = null;
             // 确保 CollectionView 绑定的是最新列表（每次列表加载都会创建新的 List 实例）
             _all = list ?? new List<OnlineMod>();
+            if (_source != "updates") RefreshOwnedKeys();
             _view = CollectionViewSource.GetDefaultView(_all);
             _view.Filter = FilterPredicate;
             ResultList.ItemsSource = _view;
@@ -625,6 +627,57 @@ namespace SilverPalaceModManager
             }
         }
 
+        private static string NormalizeOwnedName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return "";
+            var sb = new StringBuilder();
+            foreach (char c in name.ToLowerInvariant())
+            {
+                if (char.IsLetterOrDigit(c)) sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        private static string OwnedSourceKey(string source)
+        {
+            if (string.IsNullOrEmpty(source)) return "";
+            string s = source.ToLowerInvariant();
+            if (s.Contains("gamebanana")) return "gamebanana";
+            if (s.Contains("nexus")) return "nexus";
+            return s;
+        }
+
+        private void RefreshOwnedKeys()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var m in ModService.ScanLibrary(_state))
+                {
+                    if (m == null) continue;
+                    string id = (m.SourceId ?? "").Trim();
+                    string src = OwnedSourceKey(m.Source);
+                    if (id.Length > 0 && src.Length > 0)
+                        set.Add("id|" + src + "|" + id);
+                    string n = NormalizeOwnedName(m.Name);
+                    if (n.Length > 0) set.Add("name|" + n);
+                }
+            }
+            catch { }
+            _ownedKeys = set;
+        }
+
+        private bool IsOwnedOnline(OnlineMod m)
+        {
+            if (m == null || _source == "updates") return false;
+            string src = OwnedSourceKey(m.Source);
+            string id = (m.Id ?? "").Trim();
+            if (id.Length > 0 && src.Length > 0 && _ownedKeys.Contains("id|" + src + "|" + id))
+                return true;
+            string n = NormalizeOwnedName(m.Name);
+            return n.Length > 0 && _ownedKeys.Contains("name|" + n);
+        }
+
         private void ApplyFilter()
         {
             if (_view == null) return;
@@ -633,10 +686,16 @@ namespace SilverPalaceModManager
             foreach (var o in _view) visible++;
             bool updates = _source == "updates";
             int hiddenAdult = 0;
+            int hiddenOwned = 0;
             int can = 0;
-            if (!updates && !_showAdult && _all != null)
+            if (!updates && _all != null)
             {
-                foreach (var m in _all) if (m != null && m.IsAdult) hiddenAdult++;
+                foreach (var m in _all)
+                {
+                    if (m == null) continue;
+                    if (m.IsAdult && !_showAdult) hiddenAdult++;
+                    else if (IsOwnedOnline(m)) hiddenOwned++;
+                }
             }
             if (updates)
             {
@@ -645,8 +704,11 @@ namespace SilverPalaceModManager
             }
             else
             {
+                var hiddenParts = new List<string>();
+                if (hiddenAdult > 0) hiddenParts.Add(hiddenAdult + " 个成人/敏感 Mod");
+                if (hiddenOwned > 0) hiddenParts.Add(hiddenOwned + " 个已拥有 Mod");
                 CountText.Text = "显示 " + visible + " / " + _all.Count + " 个 Mod"
-                    + (hiddenAdult > 0 ? "（已隐藏 " + hiddenAdult + " 个成人/敏感 Mod）" : "");
+                    + (hiddenParts.Count > 0 ? "（已隐藏 " + string.Join("，", hiddenParts.ToArray()) + "）" : "");
             }
             if (visible == 0)
             {
@@ -660,10 +722,18 @@ namespace SilverPalaceModManager
                     else
                         ListEmptyText.Text = string.IsNullOrEmpty(q) ? "Mod 库中没有已安装的 Mod" : "没有匹配「" + q + "」的已安装 Mod";
                 }
+                else if (hiddenAdult > 0 && hiddenOwned > 0 && string.IsNullOrEmpty(q))
+                    ListEmptyText.Text = "已隐藏全部 " + hiddenAdult + " 个成人 / 敏感 Mod 和 " + hiddenOwned + " 个已拥有的 Mod。\n\n已拥有的 Mod 可到「可更新 Mod」页面查看；如需查看成人内容，请勾选上方「显示 R18 / 成人内容」并确认您已年满 18 周岁。";
+                else if (hiddenAdult > 0 && hiddenOwned > 0)
+                    ListEmptyText.Text = "没有匹配「" + q + "」的新 Mod\n（另有 " + hiddenAdult + " 个成人 / 敏感 Mod、" + hiddenOwned + " 个已拥有 Mod 已隐藏）";
                 else if (hiddenAdult > 0 && string.IsNullOrEmpty(q))
                     ListEmptyText.Text = "已按安全设置隐藏全部 " + hiddenAdult + " 个成人 / 敏感 Mod。\n\n如需查看，请勾选上方「显示 R18 / 成人内容」并确认您已年满 18 周岁。";
                 else if (hiddenAdult > 0)
                     ListEmptyText.Text = "没有匹配「" + q + "」的 Mod\n（另有 " + hiddenAdult + " 个成人 / 敏感 Mod 已隐藏）";
+                else if (hiddenOwned > 0 && string.IsNullOrEmpty(q))
+                    ListEmptyText.Text = "已隐藏全部 " + hiddenOwned + " 个已拥有的 Mod。\n\n已拥有的 Mod 可到「可更新 Mod」页面查看，或回到主界面查看 Mod 库。";
+                else if (hiddenOwned > 0)
+                    ListEmptyText.Text = "没有匹配「" + q + "」的新 Mod\n（另有 " + hiddenOwned + " 个已拥有 Mod 已隐藏）";
                 else
                     ListEmptyText.Text = string.IsNullOrEmpty(q) ? "暂无 Mod" : "没有匹配「" + q + "」的 Mod";
                 ListEmptyText.Visibility = Visibility.Visible;
@@ -692,7 +762,11 @@ namespace SilverPalaceModManager
             {
                 if (_onlyUpdates && !m.CanUpdate) return false;
             }
-            else if (m.IsAdult && !_showAdult) return false;
+            else
+            {
+                if (m.IsAdult && !_showAdult) return false;
+                if (IsOwnedOnline(m)) return false;
+            }
             string q = SearchBox != null && SearchBox.Text != null ? SearchBox.Text.Trim() : "";
             if (q.Length == 0) return true;
             string hay = ((m.Name ?? "") + " " + (m.Author ?? "") + " " + (m.Category ?? "") + " "
@@ -1220,6 +1294,8 @@ namespace SilverPalaceModManager
                     + (autoEnable ? "\n已自动启用，请回到主界面点击「应用更改」使其生效。" : "\n请回到主界面启用它，再点击「应用更改」使其生效。");
                 SetStatus("已导入 Mod 库：" + finalName + (autoEnable ? "（已启用，等待应用更改）" : "（尚未启用）"));
                 MessageBox.Show(_win, msg, "在线获取 Mod", MessageBoxButton.OK, MessageBoxImage.Information);
+                RefreshOwnedKeys();
+                ApplyFilter();
             }
             catch (NexusAuthException ex)
             {
@@ -1467,6 +1543,8 @@ namespace SilverPalaceModManager
                 {
                     SetStatus("已导入 " + ok + " 个 Mod 到 Mod 库（回到主界面启用并点击「应用更改」生效）");
                     MessageBox.Show(_win, "已成功导入 " + ok + " 个 Mod 到 Mod 库。\n\n请回到主界面启用它们，再点击「应用更改」。", "导入完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                    RefreshOwnedKeys();
+                    ApplyFilter();
                 }
             }
             finally
